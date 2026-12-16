@@ -1,0 +1,470 @@
+package local.lampanative;
+
+import java.io.UnsupportedEncodingException;
+import java.net.URLEncoder;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.StringJoiner;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.function.IntFunction;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * Resume points, keyed and counted as Lampa does: the worker's /timeline shares them with Lampa (the torbox-en
+ * plugin syncs Lampa's timeline with it). No android.* here: tested on the Mac (TimelineTest).
+ */
+final class Timeline {
+    private Timeline() {}
+
+    // Lampa's key: Utils.hash of the original title for a film; of season, ':' after season 10, episode and the
+    // original name for an episode. Utils.hash is Java's String.hashCode as a positive decimal.
+    static String key(String original, int season, int episode) {
+        String s = season == 0 ? original : season + (season > 10 ? ":" : "") + episode + original;
+        return Long.toString(Math.abs((long) s.hashCode()));
+    }
+
+    // A film's or an episode's key: Lampa takes the original title (TMDB's original_title / original_name); the name
+    // when there is none.
+    static String key(Film f, int season, int episode) {
+        return key(original(f), season, episode);
+    }
+
+    static String original(Film f) {
+        return f.original().isEmpty() ? f.name() : f.original();
+    }
+
+    // A series' episode keys, comma-separated: the worker's /timeline?hash= for its marks. The first 1000 (~11 KB:
+    // Cloudflare takes 16 KB of URL). A film: its own key.
+    // ponytail: past 1000 episodes (One Piece) the later ones get no marks; POST the keys if one is watched here
+    static String keys(Film f) {
+        if (f.episodes().isEmpty()) return key(f, 0, 0);
+        StringJoiner all = new StringJoiner(",");
+        int n = 0;
+        for (Film.Season s : f.episodes()) {
+            for (int e = 1; e <= s.episodes() && n++ < 1000; e++) all.add(key(f, s.number(), e));
+        }
+        return all.toString();
+    }
+
+    /** A resume point as Lampa keeps it: seconds, seconds (0: Lampa didn't say), percent. */
+    record Point(int time, int duration, int percent, long updated) {
+        Point(int time, int duration, int percent) {
+            this(time, duration, percent, 0); // no time stamp known (the point was made here)
+        }
+    }
+
+    enum State { NONE, WATCHING, WATCHED }
+
+    // Watched from 90 % (Lampa stops resuming there); being watched past the first 10 s (Lampa starts those over).
+    static State state(Point p) {
+        if (p == null) return State.NONE;
+        if (p.percent() >= 90) return State.WATCHED;
+        return p.time() > 10 ? State.WATCHING : State.NONE;
+    }
+
+    // The worker's /timeline answer: hash → its point.
+    static Map<String, Point> marks(String json) throws JSONException {
+        JSONObject all = new JSONObject(json).getJSONObject("timelines");
+        Map<String, Point> m = new HashMap<>();
+        for (Iterator<String> i = all.keys(); i.hasNext(); ) {
+            String hash = i.next();
+            JSONObject t = all.getJSONObject(hash);
+            m.put(hash, new Point(t.optInt("time"), t.optInt("duration"), t.optInt("percent"), t.optLong("updated"))); // Lampa's may lack one
+        }
+        return m;
+    }
+
+    // GPU drawing keeps ~20 MB of GL context while the app waits behind DDD (51-63 MB, the budget is 40): after this long
+    // behind it the app ends its own process. Progress reports and the answer need no activity; Back from DDD restores
+    // the film page and its sources from onSaveInstanceState (log: 146 ms and 44 ms after an `am kill`).
+    static final long END_BEHIND_PLAYER_MS = 5000;
+
+    // Whether to end the process behind DDD: only with GPU drawing (software is within the budget), only for a playback
+    // of ours, and only with a film page to restore (from Home, a restore would lose Home's place).
+    static boolean endsBehindPlayer(boolean gpu, boolean playing, boolean pageOpen) {
+        return gpu && playing && pageOpen;
+    }
+
+    // Not yet while a position report (Progress) is still being sent, or the main thread has work queued (DDD's pause
+    // broadcast may be in it): either would be lost with the process
+    static boolean waitsForReport(int sending, boolean mainIdle) {
+        return sending > 0 || !mainIdle;
+    }
+
+    // A started film's poster: "1h 7m left", "25m left" (the worker's "left", seconds; rounded, never 0); a series':
+    // "26 ep left" (the worker's "26 ep": aired after your furthest watched episode); null: none.
+    static String posterLeft(String seconds) {
+        if (seconds != null && seconds.matches("\\d+ ep")) return Lang.f("{n} ep left", "n", seconds.substring(0, seconds.indexOf(' ')));
+        int s;
+        try {
+            s = Integer.parseInt(seconds);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        if (s <= 0) return null;
+        int m = Math.max(1, (s + 30) / 60);
+        String t = m < 60 ? m + "m" : m / 60 + "h" + (m % 60 > 0 ? " " + m % 60 + "m" : "");
+        return Lang.f("{t} left", "t", shownDuration(t));
+    }
+
+    // "1h 7m" as Lampa writes a duration in Russian (time_h, time_m); English as is.
+    private static String shownDuration(String t) {
+        return Lang.ru() ? t.replace("h", " ч.").replace("m", " м.") : t;
+    }
+
+    // A series' Home line from LocalMine or the worker ("S3 E5 · up next", "S3 E5 · 12m left") in the interface language;
+    // the English one is what Cub.episode reads, so it is only changed where it is drawn.
+    static String nextShown(String next) {
+        if (!Lang.ru() || next == null) return next;
+        java.util.regex.Matcher x = java.util.regex.Pattern.compile("S(\\d+) E(\\d+)(?: · (.*))?").matcher(next);
+        if (!x.matches()) return next;
+        String head = Lang.t("S") + x.group(1) + " " + Lang.t("E") + x.group(2), rest = x.group(3);
+        if (rest == null) return head;
+        if (rest.endsWith(" left")) return head + " · " + Lang.f("{t} left", "t", shownDuration(rest.substring(0, rest.length() - 5)));
+        return head + " · " + Lang.t(rest);
+    }
+
+    // An episode's mark: "Watched", or the minutes left while being watched; null point: never played.
+    static String episodeMark(Point p) {
+        return switch (state(p)) {
+            case NONE -> "";
+            case WATCHED -> Lang.t("Watched");
+            case WATCHING -> p.duration() > p.time()
+                ? Lang.f("Watching · {n} min left", "n", String.valueOf(Math.max(1, (p.duration() - p.time() + 30) / 60))) : Lang.t("Watching");
+        };
+    }
+
+    // A season's line: its episodes, how many watched, the last one being watched. mark: an episode's point.
+    static String seasonLine(int episodes, IntFunction<Point> mark) {
+        int watched = 0, watching = 0;
+        for (int e = 1; e <= episodes; e++) {
+            State st = state(mark.apply(e));
+            if (st == State.WATCHED) watched++;
+            else if (st == State.WATCHING) watching = e;
+        }
+        String done = watched == 0 ? "" : watched == episodes ? " · " + Lang.t("all watched")
+            : " · " + Lang.f("{n} watched", "n", String.valueOf(watched));
+        return Lang.f("{n} episodes", "n", String.valueOf(episodes)) + done
+            + (watching > 0 ? " · " + Lang.f("watching E{n}", "n", String.valueOf(watching)) : "");
+    }
+
+    // The episode Continue goes on with, {season, episode}: the plugin's watchResume.resumeOf + resumeTarget (1475-1496,
+    // 1432-1455). seen = the episode with the newest point (percent > 0; a tie: the later episode) = lastSeen (1355);
+    // it wins over our record rec (the one last played, Last.at = remember's t) when newer and another episode. The
+    // place is then that episode, or the next while it is finished (percent >= 90): the next in its season, the next
+    // season (only number + 1, as counts has it: seasons without episodes are no season), else it stays. null: never
+    // played. runs (alt.a: One Piece S22 = 1089..1155) as the plugin; a place past its season's count goes on in the
+    // season (1445).
+    static int[] resume(List<Film.Season> seasons, BiFunction<Integer, Integer, Point> mark, Last rec) {
+        return resume(seasons, mark, rec, null);
+    }
+
+    // runs: TMDB's Absolute runs of the card (alt.a, [n, season, firstEp, len]); null: none known (no loader in the app yet)
+    static int[] resume(List<Film.Season> seasons, BiFunction<Integer, Integer, Point> mark, Last rec, int[][] runs) {
+        Map<Integer, Integer> counts = new HashMap<>();
+        for (Film.Season s : seasons) if (s.number() > 0 && s.episodes() > 0) counts.put(s.number(), s.episodes());
+        int[] seen = null;
+        long when = 0;
+        int percent = 0;
+        for (Film.Season s : seasons) {
+            if (!counts.containsKey(s.number())) continue; // lastSeen walks counts: no specials, no empty season
+            // a season TMDB numbers on from the earlier ones (One Piece S22 = 1089..1155)
+            int off = Math.max(0, WatchPlace.runOn(runs, s.number(), counts) - 1);
+            for (int e = 1 + off; e <= s.episodes() + off; e++) {
+                Point p = mark.apply(s.number(), e);
+                if (p == null || p.percent() <= 0) continue;
+                if (seen != null && (p.updated() < when || p.updated() == when && s.number() * 1000 + e <= seen[0] * 1000 + seen[1])) continue;
+                seen = new int[] {s.number(), e};
+                when = p.updated();
+                percent = p.percent();
+            }
+        }
+        if (rec != null && rec.season() <= 0) rec = null; // a film's record has no episode
+        int[] at;
+        if (seen != null && (rec == null || when > rec.at() && (seen[0] != rec.season() || seen[1] != rec.episode()))) {
+            at = seen;
+        } else if (rec != null) {
+            // recOf (1428): the record counts from 1, the timeline in TMDB's number
+            WatchPlace.Alt alt = new WatchPlace.Alt();
+            alt.a = runs;
+            WatchPlace.Verdict v = WatchPlace.tmdb(alt, WatchPlace.Verdict.at(rec.season(), rec.episode()), counts);
+            at = new int[] {v.season(), v.episode()};
+            Point p = mark.apply(at[0], at[1]);
+            percent = p == null ? 0 : p.percent();
+        } else {
+            return null;
+        }
+        if (percent < 90) return at;
+        // the Absolute runs know the order: the episode after this one, when the runs list it (resumeTarget 1440)
+        int pos = 0;
+        for (int[] r : runs == null ? new int[0][] : runs) {
+            if (r[1] == at[0] && at[1] >= r[2] && at[1] < r[2] + r[3]) pos = r[0] + at[1] - r[2];
+        }
+        int[] end = runs == null || runs.length == 0 ? null : runs[runs.length - 1];
+        WatchPlace.Verdict to = pos != 0 && end != null && pos < end[0] + end[3] - 1 ? WatchPlace.absolute(runs, pos + 1, counts) : WatchPlace.Verdict.NEVER;
+        if (to.placed()) return new int[] {to.season(), to.episode()};
+        int n = counts.getOrDefault(at[0], 0);
+        if (n > at[1] || n > 0 && at[1] > n) return new int[] {at[0], at[1] + 1};
+        if (counts.containsKey(at[0] + 1)) return new int[] {at[0] + 1, 1};
+        return at;
+    }
+
+    // Without a record (the episodes screen's opening place): the newest point's episode, as the plugin with no record.
+    static int[] resume(List<Film.Season> seasons, BiFunction<Integer, Integer, Point> mark) {
+        return resume(seasons, mark, null);
+    }
+
+    // The worker's answer into the marks, never over a key DDD answered about this session (played): DDD's POST may
+    // land after the answer left (always so after a restore).
+    static void merge(Map<String, Point> marks, Map<String, Point> answer, java.util.Set<String> played) {
+        answer.forEach((k, v) -> {
+            if (!played.contains(k)) marks.put(k, v);
+        });
+    }
+
+    // Points taken back to the start (History > Mark unwatched): the marks kept here, and the keys DDD answered about
+    // this session (which merge() never lets the worker overwrite), forget them: else the episodes would show Watched
+    // until the app is closed.
+    static void forget(Map<String, Point> marks, java.util.Set<String> played, List<String> keys) {
+        marks.keySet().removeAll(keys);
+        played.removeAll(keys);
+    }
+
+    // Continue's {season, episode}: a series' resume(); a film {0, 0} while it's being watched and its source is
+    // kept here (else Watch does the same); null: no Continue. mark: a key's point.
+    static int[] continueTo(boolean series, Film f, Function<String, Point> mark, Last last) {
+        if (series) return resume(f.episodes(), (s, e) -> mark.apply(key(f, s, e)), last);
+        return last != null && state(mark.apply(key(f, 0, 0))) == State.WATCHING ? new int[] {0, 0} : null;
+    }
+
+    // Continue plays the kept source again when it is that episode (or the film); else it opens that episode's list.
+    static boolean replays(Last last, int[] to) {
+        return last != null && last.season() == to[0] && last.episode() == to[1];
+    }
+
+    /**
+     * The source last played of a film or series (Continue plays it again), kept on the stick. at: when it was played
+     * (ms; the plugin's remember() t), 0 for a record saved before there was one.
+     */
+    record Last(int season, int episode, String hash, int fileIdx, String name, long at) {
+        // played now (what every caller that records a play means)
+        Last(int season, int episode, String hash, int fileIdx, String name) {
+            this(season, episode, hash, fileIdx, name, System.currentTimeMillis());
+        }
+
+        String save() {
+            return season + "\n" + episode + "\n" + hash + "\n" + fileIdx + "\n" + at + "\n" + name;
+        }
+
+        // the old five lines (name last, no time) are read too
+        static Last of(String saved) {
+            String[] a = saved == null ? new String[0] : saved.split("\n", 6);
+            try {
+                if (a.length == 6 && a[4].matches("\\d+")) {
+                    return new Last(Integer.parseInt(a[0]), Integer.parseInt(a[1]), a[2], Integer.parseInt(a[3]), a[5],
+                        Long.parseLong(a[4]));
+                }
+                a = saved == null ? a : saved.split("\n", 5);
+                if (a.length < 5) return null;
+                return new Last(Integer.parseInt(a[0]), Integer.parseInt(a[1]), a[2], Integer.parseInt(a[3]), a[4], 0);
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+    }
+
+    // Where DDD starts (ms) from a saved point (seconds, percent): Lampa resumes after 10 s and before 90 %.
+    static long startMs(long time, int percent) {
+        return time > 10 && percent < 90 ? time * 1000 : 0;
+    }
+
+    // Where an online play resumes (ms): the plugin's rule for X-DDD-Positions, more than 5 s in and under 95 %
+    // (attachResumeData); 0: from the start. TorBox keeps startMs' 10 s / 90 %.
+    static long resumeMs(long time, int percent) {
+        return time > 5 && percent < 95 ? time * 1000 : 0;
+    }
+
+    // Lampa's card id in a timeline record (Timeline.link): tv_1399, movie_155.
+    static String card(Home.Card c) {
+        return c.type() + "_" + c.id();
+    }
+
+    // The worker's /play path: one file of a torrent (Torrentio's index and name) and this point's key. series: an
+    // episode's original series name (Lampa's keys of the ones after it), the playlist then comes too; null: a film.
+    static String playPath(String hash, int fileIdx, String name, String key, String series) {
+        try {
+            return "/play/" + hash + "?file=" + fileIdx + "&name=" + URLEncoder.encode(name, "UTF-8") + "&tl=" + key
+                + (series == null ? "" : "&series=" + URLEncoder.encode(series, "UTF-8"));
+        } catch (UnsupportedEncodingException e) {
+            throw new AssertionError(e); // UTF-8 is always there
+        }
+    }
+
+    // What the worker's play log keeps of a play beside the release (appended to playPath): the film's or series' card,
+    // the name shown, an episode's season and episode.
+    static String playLog(String card, String title, int season, int episode) {
+        try {
+            return "&card=" + card + "&title=" + URLEncoder.encode(title, "UTF-8")
+                + (season > 0 ? "&s=" + season + "&e=" + episode : "");
+        } catch (UnsupportedEncodingException e) {
+            throw new AssertionError(e); // UTF-8 is always there
+        }
+    }
+
+    // Where a film stopped: "48:10", "1:02:03"
+    static String clock(long seconds) {
+        long h = seconds / 3600;
+        String m = String.format(Locale.ROOT, h > 0 ? "%02d:%02d" : "%d:%02d", seconds / 60 % 60, seconds % 60);
+        return h > 0 ? h + ":" + m : m;
+    }
+
+    /** The /play answer: TorBox's link and where to start (ms), or what to tell the user. */
+    record Link(String url, long startMs, String message, List<Episode> playlist) {
+        Link(String url, long startMs, String message) {
+            this(url, startMs, message, List.of());
+        }
+    }
+
+    /** An episode of DDD's playlist: the address of its file in the torrent played. */
+    record Episode(int season, int episode, String key, String name, String url) {}
+
+    static Link link(int code, String body) {
+        try {
+            JSONObject o = new JSONObject(body);
+            if (code == 200) {
+                JSONArray a = o.optJSONArray("playlist");
+                List<Episode> list = new ArrayList<>();
+                for (int i = 0; a != null && i < a.length(); i++) {
+                    JSONArray e = a.getJSONArray(i);
+                    list.add(new Episode(e.getInt(0), e.getInt(1), e.getString(2), e.getString(3), e.getString(4)));
+                }
+                return new Link(o.getString("url"), startMs(o.getLong("time"), o.getInt("percent")), null, list);
+            }
+            if (code == 202) {
+                return new Link(null, 0, Lang.f("TorBox is downloading it: {n} %. Try again later.", "n", String.valueOf(o.getInt("progress"))));
+            }
+            return new Link(null, 0, Lang.f("Can't get the link: {why}", "why", Lang.t(o.optString("error", "HTTP " + code))));
+        } catch (JSONException e) { // the errors are a line of text ("TorBox unavailable."); not an HTML page
+            String line = body == null ? "" : body.strip();
+            boolean text = code >= 400 && !line.isEmpty() && line.length() <= 120 && line.indexOf('<') < 0
+                && line.indexOf('\n') < 0 && line.charAt(0) != '{' && line.charAt(0) != '[';
+            return new Link(null, 0, Lang.f("Can't get the link: {why}", "why", Lang.t(text ? line : "HTTP " + code)));
+        }
+    }
+
+    /** What DDD is playing and where it started (ms): kept across process death (DDD playing 4K may get us killed). */
+    // playlist: DDD's episodes, this one first (empty: one file). DDD answers with the address it stopped on.
+    record Playing(String key, String card, int season, int episode, long startMs, List<Episode> playlist) {
+        Playing(String key, String card, int season, int episode, long startMs) {
+            this(key, card, season, episode, startMs, List.of());
+        }
+
+        String[] save() {
+            List<String> a = new ArrayList<>(List.of(key, card, String.valueOf(season), String.valueOf(episode),
+                String.valueOf(startMs)));
+            for (Episode e : playlist) a.addAll(List.of(String.valueOf(e.season()), String.valueOf(e.episode()), e.key(),
+                e.name(), e.url()));
+            return a.toArray(new String[0]);
+        }
+
+        // null: none, or what isn't one (too short, a number that isn't): the receiver runs with the app killed, where
+        // an exception is a crash report for a broadcast that only asked to be ignored.
+        static Playing of(String[] a) {
+            if (a == null || a.length < 5) return null;
+            try {
+                List<Episode> list = new ArrayList<>();
+                for (int i = 5; i + 4 < a.length; i += 5) {
+                    list.add(new Episode(Integer.parseInt(a[i]), Integer.parseInt(a[i + 1]), a[i + 2], a[i + 3], a[i + 4]));
+                }
+                return new Playing(a[0], a[1], Integer.parseInt(a[2]), Integer.parseInt(a[3]), Long.parseLong(a[4]), list);
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+
+        // The saved playback as one JSON array of strings, in the app's private "playing" file: what the Progress
+        // receiver reads with the app killed, and what an activity restored after it was killed takes up again.
+        String toJson() {
+            return new JSONArray(List.of(save())).toString();
+        }
+
+        // null: none, or damaged
+        static Playing fromJson(String json) {
+            try {
+                JSONArray a = new JSONArray(json);
+                String[] s = new String[a.length()];
+                for (int i = 0; i < s.length; i++) s[i] = a.getString(i);
+                return of(s);
+            } catch (JSONException e) {
+                return null;
+            }
+        }
+
+        // Whether a report of DDD's (the address it plays) is about this playback: the address started, or one of the
+        // playlist's. Only the worker's signature makes one, so another app can't send a report that passes.
+        boolean reports(String address, String started) {
+            return address != null && (address.equals(started) || playlist.stream().anyMatch(e -> e.url().equals(address)));
+        }
+
+        // The playlist's entry the player started on: this playback's key (the first for a torrent's, any place for an
+        // online season's, whose earlier episodes come first as in the plugin).
+        private int start() {
+            for (int i = 0; i < playlist.size(); i++) if (playlist.get(i).key().equals(key)) return i;
+            return 0;
+        }
+
+        // The episode DDD stopped on (its address; null or not in the list: this one), started from its beginning
+        // when it is another one.
+        Playing at(String url) {
+            int s = start();
+            for (int i = 0; i < playlist.size(); i++) {
+                Episode e = playlist.get(i);
+                if (i != s && e.url().equals(url)) return new Playing(e.key(), card, e.season(), e.episode(), 0, List.of());
+            }
+            return this;
+        }
+
+        // Whether the episode DDD stopped on (its address, as at()) is the playlist's last: nothing more for it to play
+        boolean lastAt(String url) {
+            int i = start();
+            for (int j = 0; j < playlist.size(); j++) if (j != i && playlist.get(j).url().equals(url)) i = j;
+            return i >= playlist.size() - 1;
+        }
+
+        // The episodes DDD went past before the one it stopped on, from the one it started on: watched to the end.
+        List<Episode> before(String url) {
+            int s = start();
+            for (int i = s + 1; i < playlist.size(); i++) if (playlist.get(i).url().equals(url)) return playlist.subList(s, i);
+            return List.of();
+        }
+
+        // DDD's position and duration (ms) as Lampa saves them: {time, duration (s), percent}. null: nothing to save
+        // (no duration; or back within Lampa's first 10 s of a resumed film, a dead link too: 0 would win as newest).
+        long[] saved(long positionMs, long durationMs, boolean ended) {
+            if (durationMs <= 0 || !ended && startMs > 0 && positionMs <= 10_000) return null;
+            long position = ended ? durationMs : Math.min(Math.max(positionMs, 0), durationMs);
+            return new long[] {Math.round(position / 1000.0), Math.round(durationMs / 1000.0),
+                Math.round(position * 100.0 / durationMs)};
+        }
+
+        // POST /timeline: where DDD stopped ({time, duration, percent} from saved()); the worker stamps the time.
+        // end: DDD's end_by with its answer ("completion", "user"; null: a report while it plays), for the play log
+        String body(long[] t, String end) {
+            try {
+                JSONObject p = new JSONObject().put("hash", key).put("time", t[0]).put("duration", t[1])
+                    .put("percent", t[2]).put("card", card).put("season", season).put("episode", episode);
+                if (end != null) p.put("end", end);
+                return new JSONObject().put("timelines", new JSONArray().put(p)).toString();
+            } catch (JSONException e) {
+                throw new AssertionError(e); // numbers and strings only
+            }
+        }
+    }
+}

@@ -1,4 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#0891b2"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="26" font-weight="600" fill="#ffffff">LL</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12">
+  <rect width="12" height="12" fill="#000"/>
+  <rect x="3" y="2" width="2" height="8" fill="#fff"/>
+  <rect x="3" y="8" width="6" height="2" fill="#fff"/>
+  <rect x="7" y="2" width="2" height="2" fill="#ffb020"/>
 </svg>

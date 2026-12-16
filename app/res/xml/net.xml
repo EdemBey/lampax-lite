@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- https only.
+     127.0.0.1 is the app's own HLS proxy (PlayProxy), which only this device can reach. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+    </domain-config>
+    <!-- Filmix's app API has no https (its certificate names another host); the plugin calls it over http. -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">filmixapp.cyou</domain>
+    </domain-config>
+</network-security-config>

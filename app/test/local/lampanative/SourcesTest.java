@@ -1,0 +1,173 @@
+package local.lampanative;
+
+import java.util.List;
+
+class SourcesTest {
+    // The worker's live answer for Dune: Part Two, RU/UA, trimmed to one row.
+    static final String JSON = """
+        {"streams": [["9c1cf8aa4f0a00fda70d149238e7d0fe0b352a00", 0, "Dune.Part.Two.2024.2160p.UHD.BDREMUX.mkv",
+                      ["4K", "DV", "HDR", "REMUX"], "69.35 GB", 359, "Rutracker", ["RU", "UA", "EN"], 1]],
+         "next": 8, "total": 39, "languages": [["RU", 39], ["UA", 33], ["EN", 100]]}""";
+
+    void testParsesAPage() throws Exception {
+        Sources.Page p = Sources.parse(JSON);
+        assert p.streams().equals(List.of(new Sources.Source("9c1cf8aa4f0a00fda70d149238e7d0fe0b352a00", 0,
+            "Dune.Part.Two.2024.2160p.UHD.BDREMUX.mkv", List.of("4K", "DV", "HDR", "REMUX"), "69.35 GB", 359,
+            "Rutracker", List.of("RU", "UA", "EN"), 1, null, null))) : p.streams();
+        assert p.next() == 8 && p.total() == 39 : p;
+        assert p.languages().equals(List.of(new Sources.Language("RU", 39), new Sources.Language("UA", 33),
+            new Sources.Language("EN", 100))) : p.languages();
+    }
+
+    // The row a source list focuses: the release asked for (Continue), else the first.
+    void testFocus() {
+        java.util.function.Function<String, Sources.Source> src = h -> new Sources.Source(h, 0, "", List.of(), "", 0,
+            "", List.of(), 1, null, null);
+        List<Sources.Source> list = List.of(src.apply("a"), src.apply("b"), src.apply("c"));
+        assert Sources.focus(list, "c") == 2;
+        assert Sources.focus(list, "x") == 0 && Sources.focus(list, null) == 0;
+    }
+
+    void testUrls() {
+        assert Sources.url("tt15239678", 0, 0, "RU,UA", 0).equals("/streams/movie/tt15239678?lang=RU,UA");
+        assert Sources.url("tt10919420", 1, 2, "RU,UA", 8)
+            .equals("/streams/series/tt10919420/1/2?lang=RU,UA&from=8");
+        assert Sources.url("tt1", 0, 0, "", 0).endsWith("/streams/movie/tt1?lang=") : "empty = every language";
+        assert Sources.path("tt1", 1, 2, "RU", 0).equals("/streams/series/tt1/1/2?lang=RU") : "for ask(): POST";
+    }
+
+    // The second line of a row: size, tracker, audio languages; seeders only when TorBox doesn't have it cached
+    // (then TorBox has to download it, and seeders say how fast; a cached one streams from TorBox's copy).
+    void testDetails() throws Exception {
+        Sources.Source s = Sources.parse(JSON).streams().get(0);
+        assert Sources.details(s, true).equals("69.35 GB · Rutracker · RU UA EN") : Sources.details(s, true);
+        for (int cached : new int[] {0, -1}) {
+            Sources.Source other = new Sources.Source(s.hash(), s.fileIdx(), s.title(), s.badges(), s.size(), s.seeders(),
+                s.tracker(), s.languages(), cached, null, null);
+            assert Sources.details(other, true).equals("69.35 GB · 359 seeders · Rutracker · RU UA EN") : Sources.details(other, true);
+        }
+        assert Sources.cachedLabel(1).equals("⚡\uFE0E Cached") && Sources.cachedLabel(0).equals("Not cached");
+        assert Sources.cachedLabel(-1).isEmpty() : "unknown: say nothing";
+        Sources.Source bare = new Sources.Source("h", 0, "t", List.of(), "1 GB", 5, "1337x", List.of(), 1, null, null);
+        assert Sources.details(bare, true).equals("1 GB · 1337x") : "no languages, no trailing dot: " + Sources.details(bare, true);
+    }
+
+    void testBadgeColorsByKind() {
+        assert Sources.badgeColor("DV") == Sources.VISION;
+        assert Sources.badgeColor("HDR") == Sources.HDR && Sources.badgeColor("HDR10+") == Sources.HDR;
+        assert Sources.badgeColor("REMUX") == Sources.REMUX;
+        for (String audio : List.of("Atmos", "TrueHD", "DTS", "DD+", "DD")) assert Sources.badgeColor(audio) == Sources.AUDIO;
+        for (String other : List.of("4K", "1080p", "720p", "HEVC", "AV1", "new")) assert Sources.badgeColor(other) == Sources.PLAIN;
+    }
+
+    // The language setting: "RU,UA" by default, "" for all; toggling keeps the order the codes were added in.
+    void testToggleLanguages() {
+        assert Sources.toggle("RU,UA", "EN").equals("RU,UA,EN");
+        assert Sources.toggle("RU,UA,EN", "UA").equals("RU,EN");
+        assert Sources.toggle("RU", "RU").isEmpty() : "none left = all";
+        assert Sources.toggle("", "EN").equals("EN") : "from all languages to one";
+    }
+
+    // The picker's tick marks.
+    void testSelected() {
+        assert Sources.selected("RU,UA", "UA") && !Sources.selected("RU,UA", "EN");
+        assert !Sources.selected("RU,UAE", "UA") : "whole codes only";
+        assert !Sources.selected("", "RU") : "all languages: nothing ticked, the All row says so";
+    }
+
+    // DDD's audio for this film (its audio_lang extra): Russian first when RU or UA is picked; else DDD's own setting.
+    void testAudioLanguages() {
+        assert Sources.audio("RU,UA").equals("ru,uk");
+        assert Sources.audio("UA,EN,RU").equals("ru,uk") : "Russian first whatever the order";
+        assert Sources.audio("UA").equals("uk");
+        assert Sources.audio("EN").isEmpty() && Sources.audio("").isEmpty() : "no RU/UA: DDD decides";
+    }
+
+    // ▶ Play's pick: the biggest cached, never a disc; its line.
+    void testBest() {
+        Sources.Source disc = new Sources.Source("a", 0, "Disc", List.of("Disc", "4K"), "90 GB", 9, "x", List.of("RU"), 1, null, null);
+        Sources.Source big = new Sources.Source("b", 0, "Big", List.of("4K", "DV", "REMUX", "HEVC", "Atmos"), "74.3 GB", 9, "x",
+            List.of("RU"), 0, null, null);
+        Sources.Source cached = new Sources.Source("c", 0, "Cached", List.of("4K", "DV", "HDR", "DD+"), "21.7 GB", 9, "x",
+            List.of("RU", "UA"), 1, null, null);
+        assert Sources.best(List.of(disc, big, cached)) == cached;
+        assert Sources.best(List.of(disc, big)) == null;
+        assert Sources.picture(big).equals(List.of("4K", "DV", "REMUX"));
+        assert Sources.playsText(cached, "RU").equals("4K DV HDR · RU UA · ⚡\uFE0E cached, 21.7 GB")
+            : Sources.playsText(cached, "RU");
+        List<String> many = List.of("EN", "JP", "RU", "IT", "UA", "FR");
+        assert Sources.tracks(many, "RU,UA").equals("RU UA +4") : Sources.tracks(many, "RU,UA");
+        assert Sources.tracks(many, "").equals("EN JP RU +3") : Sources.tracks(many, "");
+        assert Sources.tracks(many, "DE").equals("EN JP RU +3");
+    }
+
+    // Read audio (the worker's /audio, or a /streams row's 10th field): Dune: Part Two's remux and Wakanda Forever's
+    // MP4 as the worker read them from TorBox (2026-11-09).
+    static final String DUNE = """
+        [["RU","DD+",6,0,"Дубляж Bravo Records Georgia / Movie Dubbing"],["RU","DD",6,0,"Дубляж Red Head Sound"],
+         ["RU","DD",2,0,"Дубляж Jaskier"],["RU","DD+",6,0,"MVO LostFilm"],["UA","DD",6,0,"Дубляж Postmodern"],
+         ["EN","TrueHD",8,1,"Original"],["EN","DD",6,0,"Original Core"],["EN","AC3",2,0,"Commentary by the director"]]""";
+    static final String WAKANDA = """
+        [["RU","DD",6,0,"Dub, MovieDalen"],["RU","DD+",8,0,"MVO, HDrezka Studio"],["RU","DD",6,0,"MVO, TVShows"],
+         ["UA","DD",6,0,"Dub, LeDoyen"],["EN","DD+",6,1,"Original"]]""";
+
+    static List<Sources.Track> tracks(String json) throws Exception {
+        return Sources.tracks(new org.json.JSONArray(json));
+    }
+
+    void testParsesReadAudio() throws Exception {
+        Sources.Page p = Sources.parse(JSON.replace(", 1]],", ", 1, " + DUNE + "]],"));
+        assert p.streams().get(0).audio().size() == 8 : p.streams().get(0);
+        assert p.streams().get(0).audio().get(5).equals(new Sources.Track("EN", "TrueHD", 8, true, "Original"));
+        assert Sources.parse(JSON).streams().get(0).audio() == null : "not read yet";
+        assert Sources.parse(JSON.replace(", 1]],", ", 1, null]],")).streams().get(0).audio() == null;
+        Sources.Source both = Sources.parse(JSON.replace(", 1]],", ", 1, null, " + WAKANDA + "]],")).streams().get(0);
+        assert both.audio() == null && both.maxvol().size() == 5 : both;
+        assert both.withAudio(tracks(DUNE)).maxvol() == both.maxvol() : "a read keeps MaxVol's";
+    }
+
+    // Per language shown (picked ones, then English), its best track: Atmos, more channels, the better codec;
+    // commentaries never.
+    void testAudioChips() throws Exception {
+        assert Sources.audioChips(tracks(DUNE), "RU,UA").equals(List.of("RU DD+ 5.1", "UA DD 5.1", "EN TrueHD Atmos"))
+            : Sources.audioChips(tracks(DUNE), "RU,UA");
+        assert Sources.audioChips(tracks(WAKANDA), "RU,UA").equals(List.of("RU DD+ 7.1", "UA DD 5.1", "EN DD+ Atmos"))
+            : Sources.audioChips(tracks(WAKANDA), "RU,UA");
+        assert Sources.audioChips(tracks(WAKANDA), "").equals(List.of("RU DD+ 7.1", "EN DD+ Atmos")) : "every language";
+        assert Sources.audioChips(tracks(WAKANDA), "EN").equals(List.of("EN DD+ Atmos"));
+        List<Sources.Track> commentaryOnly = List.of(new Sources.Track("EN", "DD", 2, false, "Commentary"));
+        assert Sources.audioChips(commentaryOnly, "RU").isEmpty();
+        assert Sources.layout(7).equals("6.1") && Sources.layout(3).equals("3ch");
+    }
+
+    // Read: the name's audio guesses (Atmos, DD+…) give way to the tracks per language, the languages leave the
+    // details (the chips say them); not read: as before.
+    void testChipsOnARow() throws Exception {
+        Sources.Source s = new Sources.Source("h", 0, "Dune.mkv", List.of("4K", "DV", "HEVC", "Atmos", "DD+"), "38 GB", 9,
+            "Rutracker", List.of("RU", "UA", "EN"), 1, null, null);
+        assert Sources.heard(s, "RU,UA").isEmpty() : "not read, not on MaxVol";
+        assert Sources.badges(s, false).equals(s.badges());
+        assert Sources.badges(s, true).equals(List.of("4K", "DV", "HEVC")) : "the name's audio guesses go";
+        assert !Sources.fileRead(s) && Sources.fileRead(s.withAudio(tracks(DUNE)));
+        Sources.Source onlyMaxvol = new Sources.Source("h", 0, "", List.of(), "", 0, "", List.of(), 1, null, tracks(DUNE));
+        assert !Sources.fileRead(onlyMaxvol) : "MaxVol alone: the name's Atmos chip stays (its ffprobe can't see Atmos)";
+        List<String> dune = List.of("RU DD+ 5.1", "UA DD 5.1", "EN TrueHD Atmos");
+        assert Sources.heard(s.withAudio(tracks(DUNE)), "RU,UA").equals(List.of(new Sources.Heard("file", dune)));
+        Sources.Source mv = new Sources.Source("h", 0, "", List.of(), "", 0, "", List.of(), 1, null, tracks(DUNE));
+        assert Sources.heard(mv, "RU,UA").equals(List.of(new Sources.Heard("MaxVol", dune)));
+        assert Sources.heard(mv.withAudio(tracks(DUNE)), "RU,UA").equals(List.of(new Sources.Heard("file = MaxVol", dune)));
+        assert Sources.heard(mv.withAudio(tracks(WAKANDA)), "RU,UA").equals(List.of(new Sources.Heard("file",
+            List.of("RU DD+ 7.1", "UA DD 5.1", "EN DD+ Atmos")), new Sources.Heard("MaxVol", dune))) : "they differ: both";
+        assert Sources.details(s, false).equals("38 GB · Rutracker") : Sources.details(s, false);
+        assert Sources.audioChips(List.of(), "RU,UA").isEmpty() : "read, not MKV/MP4: as if not read";
+        assert Sources.badgeColor("RU DD+ 7.1") == Sources.AUDIO && Sources.badgeColor("HEVC") == Sources.PLAIN;
+        assert Sources.readsAudio(s, false, null, 1) && !Sources.readsAudio(s, false, null, 0) : "while reads last";
+        assert !Sources.readsAudio(s, true, "h", 1) && Sources.readsAudio(s, true, "x", 1) : "autoplay's: Play reads it";
+        assert !Sources.readsAudio(s.withAudio(List.of()), false, null, 1) : "read before";
+        Sources.Source disc = new Sources.Source("d", 0, "Film.ISO", List.of("4K", "Disc"), "60 GB", 9, "Rutracker",
+            List.of("EN"), 1, null, null);
+        assert !Sources.readsAudio(disc, false, null, 1) : "a disc has no MKV or MP4 to read";
+        assert !Sources.readsAudio(new Sources.Source("h", 0, "", List.of(), "", 0, "", List.of(), 0, null, null), false,
+            null, 1) : "cached only";
+    }
+}

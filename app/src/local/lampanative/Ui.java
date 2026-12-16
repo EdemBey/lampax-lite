@@ -1,0 +1,855 @@
+package local.lampanative;
+
+import static local.lampanative.Net.*;
+
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.TextPaint;
+import android.text.TextUtils;
+import android.text.style.CharacterStyle;
+import android.text.style.ReplacementSpan;
+import android.util.StateSet;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import java.util.function.Supplier;
+
+/**
+ * The app's widgets, made in code: texts, buttons, list rows, side sheets, poster tiles and the spans of a source's chips.
+ * Not a screen: every screen asks it, so it holds no state of its own (the screen's metrics are Main's).
+ */
+final class Ui {
+    final Main m;
+
+    Ui(Main m) {
+        this.m = m;
+    }
+
+    // The card a Home picture is on: picture → its frame (with the badges) → the halo → the card.
+    static View cardOf(ImageView picture) {
+        return (View) picture.getParent().getParent().getParent();
+    }
+
+    static boolean inside(View v, ViewGroup group) {
+        for (View p = v; p != null; p = p.getParent() instanceof View parent ? parent : null) if (p == group) return true;
+        return false;
+    }
+
+    // A row title and a strip under it that scrolls sideways by whole cards; returns the strip's line for the cards.
+    // The strip starts a halo left of the title (its parent's padding is a halo less), so the pictures line up with
+    // the title and the first card's halo isn't cut by the parent's padding.
+    LinearLayout strip(LinearLayout parent, TextView title, int stride) {
+        return strip(parent, title, stride, parent == m.rows || parent == m.mine);
+    }
+
+    // homeLook: the spacing of Home's rows (a section page under its billboard has them too); only Home's own rows are
+    // also the ones that keep Left and Up/Down to themselves (StripLine).
+    LinearLayout strip(LinearLayout parent, TextView title, int stride, boolean homeLook) {
+        title.setPadding(0, m.dp(32), 0, m.dp(12)); // LampaX Lite: a section title, 20 sp medium
+        title.setTextSize(20);
+        title.setTypeface(m.medium);
+        boolean homeRow = parent == m.rows || parent == m.mine;
+        if (Theme.hero()) { // theme.js .items-line__title: 20 sp bold after an amber mark
+            title.setPadding(m.halo, m.dp(homeLook ? 4 : 14), m.dp(24), 0);
+            title.setTextSize(20);
+            title.setTypeface(Typeface.DEFAULT_BOLD);
+            title.setShadowLayer(m.dp(4), 0, m.dp(1), 0x99000000);
+            GradientDrawable mark = new GradientDrawable();
+            mark.setColor(Theme.accent());
+            mark.setCornerRadius(m.dp(2));
+            mark.setBounds(0, 0, m.dp(4), m.dp(18));
+            title.setCompoundDrawablesRelative(mark, null, null, null);
+            title.setCompoundDrawablePadding(m.dp(8));
+            parent.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        } else {
+            parent.addView(title);
+        }
+        LinearLayout line = new StripLine(homeRow);
+        // A focused card stands 8 % taller than its place (tile()): the line keeps the room for it, and nothing clips it.
+        parent.setClipChildren(false);
+        parent.setClipToPadding(false);
+        line.setClipChildren(false);
+        line.setClipToPadding(false);
+        if (Theme.hero()) line.setPadding(0, m.dp(8), m.dp(24), m.dp(homeLook ? 26 : 14));
+        parent.addView(line); // LampaX Lite: a grid that wraps (StripLine.onMeasure), no sideways scroll
+        return line;
+    }
+
+    // LampaX Lite: a line of buttons or chips that wraps onto the next line instead of running off the screen
+    LinearLayout flow() {
+        return new StripLine(false);
+    }
+
+    // A flow of buttons: 8 dp between its lines, as between stacked controls.
+    LinearLayout buttonFlow() {
+        StripLine f = new StripLine(false);
+        f.lineGap = m.dp(8);
+        return f;
+    }
+
+    // ...and back to an ordinary button
+    TextView secondary(TextView b) {
+        b.setBackground(glass(0, Theme.panel(), 0));
+        b.setTextColor(new ColorStateList(new int[][] {Main.FOCUSED, {}}, new int[] {0xff111111, Theme.text()}));
+        return b;
+    }
+
+    // LampaX Lite: the one primary action of a screen (Play, Continue): accent, black text
+    TextView primary(TextView b) {
+        b.setBackground(glass(0, Theme.accent(), 0));
+        b.setTextColor(0xff000000);
+        return b;
+    }
+
+    // A row's horizontal card strip: keeps Left/Right inside the row (except Left from card 0 on Home opens the side
+    // menu), and on vertical row changes on Home lands on the first card of the target row (reference behaviour).
+    private final class StripLine extends LinearLayout {
+        private final boolean homeRow;
+        int lineGap = m.dp(16); // between the grid's lines
+
+        StripLine(boolean homeRow) {
+            super(m);
+            this.homeRow = homeRow;
+        }
+
+        // LampaX Lite: the cards flow left to right and wrap onto the next line, a grid as wide as the screen
+        @Override
+        protected void onMeasure(int ws, int hs) {
+            int width = MeasureSpec.getSize(ws);
+            setMeasuredDimension(width, flow(width, false));
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            flow(r - l, true);
+        }
+
+        // Measures (or places) the children in wrapped lines; the height they take.
+        private int flow(int width, boolean place) {
+            int max = width - getPaddingRight(), x = getPaddingLeft(), y = getPaddingTop(), lineH = 0;
+            for (int i = 0; i < getChildCount(); i++) {
+                View c = getChildAt(i);
+                if (c.getVisibility() == GONE) continue;
+                LayoutParams lp = (LayoutParams) c.getLayoutParams();
+                if (!place) {
+                    int avail = Math.max(0, max - getPaddingLeft() - lp.leftMargin - lp.rightMargin);
+                    c.measure(lp.width >= 0 ? MeasureSpec.makeMeasureSpec(lp.width, MeasureSpec.EXACTLY)
+                            : MeasureSpec.makeMeasureSpec(avail, lp.width == LayoutParams.MATCH_PARENT ? MeasureSpec.EXACTLY : MeasureSpec.AT_MOST),
+                        MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+                }
+                int cw = c.getMeasuredWidth() + lp.leftMargin + lp.rightMargin;
+                if (x + cw - lp.rightMargin > max && x > getPaddingLeft()) { // the next line (the last one's gap may overhang)
+                    x = getPaddingLeft();
+                    y += lineH + lineGap;
+                    lineH = 0;
+                }
+                if (place) {
+                    int cl = x + lp.leftMargin, ct = y + lp.topMargin;
+                    c.layout(cl, ct, cl + c.getMeasuredWidth(), ct + c.getMeasuredHeight());
+                }
+                x += cw;
+                lineH = Math.max(lineH, c.getMeasuredHeight() + lp.topMargin + lp.bottomMargin);
+            }
+            return y + lineH + getPaddingBottom();
+        }
+
+        View firstCard() {
+            if (getParent() instanceof HorizontalScrollView hsv) hsv.scrollTo(0, 0);
+            return getChildCount() > 0 ? getChildAt(0) : null;
+        }
+
+        @Override
+        public View focusSearch(View focused, int direction) {
+            if (homeRow && m.page == null && direction == FOCUS_LEFT && getChildCount() > 0
+                && focused == getChildAt(0)) {
+                m.hero.openMenu();
+                return focused;
+            }
+            View next = super.focusSearch(focused, direction);
+            boolean sideways = direction == FOCUS_LEFT || direction == FOCUS_RIGHT;
+            if (sideways) return next == null || !inside(next, this) ? focused : next;
+            if (homeRow && m.page == null && Theme.hero()) {
+                if (next != null) {
+                    for (View p = next; p != null; p = p.getParent() instanceof View v ? v : null) {
+                        if (p instanceof StripLine other && other != this) {
+                            View target = other.firstCard();
+                            if (target != null) return target;
+                        }
+                    }
+                }
+                if (direction == FOCUS_UP && (next == null || !inside(next, m.scroll))) {
+                    View head = m.hero.headTarget();
+                    if (head != null) return head;
+                }
+            }
+            return next;
+        }
+    }
+
+    // The tag of a More tile: it is not a film (the billboard keeps its card), and the snow and posters skip it.
+    static final Object MORE = new Object();
+
+    // Lampa's More card (templates/more.js, app.css .card-more): a poster-sized box of 30 % black, "More" centred at
+    // 1.8 em light, the same white ring as a poster on focus. The last item of a row that has a full list; OK opens it.
+    View moreTile(java.util.function.Consumer<View> open) {
+        TextView box = text("More", 20, Theme.text());
+        box.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+        box.setGravity(Gravity.CENTER);
+        float radius = Theme.CARD * m.dp;
+        box.setBackground(glass(0, Theme.panel(), 0)); // LampaX Lite: a button as every other
+        View tile = tile(box, m.cardW, m.cardH, radius, "", "");
+        tile.setTag(MORE);
+        tile.setOnClickListener(open::accept);
+        return tile;
+    }
+
+    // A horizontal line of focusables (a row's cards, a film's buttons) that Left and Right never leave: at its ends
+    // they stop, instead of jumping to the nearest card further left or right in another row, on the screen or off
+    // it in a row scrolled sideways (the row "goes on" in the next one).
+    LinearLayout line() {
+        return new LinearLayout(m) {
+            @Override
+            public View focusSearch(View focused, int direction) {
+                View next = super.focusSearch(focused, direction);
+                boolean sideways = direction == FOCUS_LEFT || direction == FOCUS_RIGHT;
+                return sideways && (next == null || !inside(next, this)) ? focused : next;
+            }
+        };
+    }
+
+    // A poster's badge: the text on its round background, padded.
+    TextView chip(TextView t, int background) {
+        if (Theme.hero()) {
+            t.setBackground(shape(m.pill, background, background == 0xd105060a ? 0x29ffffff : 0));
+            t.setPadding(m.dp(6), m.dp(2), m.dp(6), m.dp(2));
+            return t;
+        }
+        t.setBackground(shape(Theme.CHIP * m.dp, background, 0));
+        t.setPadding(m.dp(6), m.dp(2), m.dp(6), m.dp(2));
+        return t;
+    }
+
+    // Where a badge sits: in a corner, 6 dp in (4 dp on compact billboard posters).
+    FrameLayout.LayoutParams badge(int gravity) {
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, gravity);
+        int in = m.dp(Theme.hero() ? 4 : 6);
+        lp.setMargins(in, in, in, in);
+        return lp;
+    }
+
+    // A tile with a glyph or a word in place of a picture (Continue browsing's History and Your <year>): tag finds it
+    // again when the row is drawn again; focus puts its row at the top, as a card's.
+    View glyphTile(String glyph, int color, String name, String sub, String tag, TextView rowTitle, View.OnClickListener click) {
+        TextView picture = text(glyph, Theme.hero() ? 32 : 40, color);
+        picture.setGravity(Gravity.CENTER);
+        picture.setBackground(shape(Theme.full ? Theme.CARD * m.dp : 0, 0x14ffffff, Theme.edge()));
+        int tw = Theme.hero() ? m.cardW : m.dp(195), th = Theme.hero() ? m.cardH : m.dp(110);
+        View card = tile(picture, tw, th, Theme.CARD * m.dp, name, sub);
+        card.setTag(tag);
+        card.setOnFocusChangeListener((v, focused) -> {
+            if (focused) m.scroll.scrollTo(0, rowTitle.getTop());
+        });
+        card.setOnClickListener(click);
+        return card;
+    }
+
+    // A card: a picture (w × h, corners radius; < 0: a circle) in its focus halo, a name and a gray line under it, up
+    // to two lines each. The halo is a ring drawn by the card only while focused; no box is drawn around the caption.
+    // A text over a picture (the film page's info over its backdrop): a dark shadow under it, so it reads on a bright one
+    // (the owner's ask, 2026-12-09). Drawn with the text, nothing per frame.
+    static TextView shade(TextView t) {
+        return t; // LampaX Lite: no text shadows (nothing is drawn under text any more)
+    }
+
+    View tile(View picture, int w, int h, float radius, String name, String sub) {
+        if (!Theme.full) radius = 0; // light: square pictures, a square ring (Posters.Pic)
+        boolean compact = Theme.hero() && radius >= 0 && w <= m.dp(110);
+        TextView n = text(name, compact ? 12 : 16, Theme.text());
+        TextView s = text(sub, 13, Theme.muted());
+        FrameLayout ring = new FrameLayout(m);
+        LinearLayout card = new LinearLayout(m) {
+            // Focus is the card's own state, so it can't be a listener: Main.homeCard puts its own on every card.
+            @Override
+            protected void drawableStateChanged() {
+                super.drawableStateChanged();
+                if (!Theme.hero()) return;
+                boolean on = isFocused();
+                float scale = on ? 1.07f : 1f, shift = on ? m.dp(4) : 0;
+                ring.setScaleX(scale);
+                ring.setScaleY(scale);
+                n.setTranslationY(shift);
+                s.setTranslationY(shift);
+                n.getPaint().setFakeBoldText(on); // theme.js .card.focus .card__title: white and bold; a typeface change relays out the screen
+                n.invalidate();
+            }
+        };
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setFocusable(true);
+        card.setClipChildren(false);
+        card.setClipToPadding(false);
+        int stroke = m.dp(Theme.hero() ? 2 : 3);
+        GradientDrawable on = shape(radius <= 0 ? 0 : radius + m.halo - m.dp(1), 0, Color.WHITE);
+        on.setStroke(stroke, Color.WHITE);
+        if (radius < 0) on.setShape(GradientDrawable.OVAL);
+        StateListDrawable states = new StateListDrawable();
+        states.addState(Main.FOCUSED, on);
+        states.addState(PRESSED, on); // LampaX Lite: a finger's press shows the same ring
+        // Over the picture, not under it: hides any AA edge; drawn on ring only, never around the caption text below.
+        ring.setForeground(states);
+        ring.setDuplicateParentStateEnabled(true);
+        if (Theme.hero()) { // the shadow, baked once: software drawing paints no elevation shadow
+            float r = radius < 0 ? h / 2f : radius;
+            StateListDrawable shadow = new StateListDrawable();
+            shadow.addState(Main.FOCUSED, Theme.shadow(r, m.halo, 0xd0));
+            shadow.addState(new int[0], Theme.shadow(r, m.halo, 0));
+            ring.setBackground(shadow);
+        }
+        FrameLayout.LayoutParams in = new FrameLayout.LayoutParams(w, h);
+        in.setMargins(m.halo, m.halo, m.halo, m.halo);
+        ring.addView(picture, in);
+        card.addView(ring, w + 2 * m.halo, h + 2 * m.halo);
+        n.setTextColor(new ColorStateList(new int[][] {Main.FOCUSED, {}},
+            new int[] {Theme.text(), Theme.hero() ? 0xd9ffffff : 0xffdddddd}));
+        n.setDuplicateParentStateEnabled(true);
+        n.setMaxLines(2);
+        n.setEllipsize(TextUtils.TruncateAt.END);
+        if (Theme.hero()) n.setShadowLayer(m.dp(3), 0, m.dp(1), 0xcc000000);
+        LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(w, -2);
+        under.setMargins(m.halo, m.dp(compact ? 4 : 4), m.halo, 0);
+        card.addView(n, under);
+        if (Theme.hero()) {
+            s.setTextColor(new ColorStateList(new int[][] {Main.FOCUSED, {}}, new int[] {0xb3ffffff, 0x8cffffff}));
+            s.setDuplicateParentStateEnabled(true);
+            s.setShadowLayer(m.dp(3), 0, m.dp(1), 0xcc000000);
+        }
+        s.setMaxLines(compact ? 1 : 2);
+        s.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams sub2 = new LinearLayout.LayoutParams(w, -2);
+        sub2.setMargins(m.halo, 0, m.halo, 0);
+        card.addView(s, sub2);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w + 2 * m.halo, -2);
+        lp.setMargins(0, 0, m.gap - 2 * m.halo, 0); // the same stride as before: picture + gap
+        card.setLayoutParams(lp);
+        return card;
+    }
+
+    // The level a content column is on, which is what alive() and the loaders take: the scroll view that pushList,
+    // showFilm, rowsPage and tabPage put it in. The one place that knows that.
+    static View levelOf(View content) {
+        return (View) content.getParent();
+    }
+
+    // A one-character button (★, ⋯): a 48 dp circle.
+    TextView round(TextView b) {
+        b.setSingleLine(); // sets its minimum to one line: the 48 dp after it
+        b.setMinHeight(m.dp(48));
+        b.setTextSize(22);
+        b.setPadding(0, 0, 0, 0);
+        b.setMinWidth(m.dp(48));
+        return b;
+    }
+
+    LinearLayout vertical() {
+        LinearLayout l = new LinearLayout(m);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(0, 0, 0, m.dp(36));
+        return l;
+    }
+
+    // Rows built as focus nears the end of the list: count now, 5 more when one of the last 3 gets focus, until next
+    // gives null. A list that isn't scrolled builds nothing more (a row is ~1.5-2 ms on the stick; 89 at once froze
+    // a frame for 121 ms).
+    void addRows(LinearLayout list, Supplier<View> next, int count) {
+        for (int i = 0; i < count; i++) {
+            View r = next.get();
+            if (r == null) return;
+            if (i == count - 1 && list instanceof StripLine) { // LampaX Lite: a finger focuses nothing; More adds the rest
+                TextView more = button(Lang.t("More"), null);
+                more.setOnClickListener(v -> {
+                    list.removeView(more);
+                    list.addView(r);
+                    addRows(list, next, 12);
+                });
+                list.addView(more, new LinearLayout.LayoutParams(-1, -2));
+                return;
+            }
+            View.OnFocusChangeListener own = r.getOnFocusChangeListener(); // the row's own (a genre's: scroll)
+            r.setOnFocusChangeListener((v, focused) -> {
+                if (own != null) own.onFocusChange(v, focused);
+                if (focused && list.indexOfChild(v) >= list.getChildCount() - 3) addRows(list, next, 5);
+            });
+            list.addView(r);
+        }
+    }
+
+    static final String DETAIL = "detail";
+
+    void chip(SpannableStringBuilder line, String b) {
+        chip(line, b, Sources.badgeColor(b), Color.WHITE, 0);
+        line.append(" ");
+    }
+
+    // A chip of its own colors: text fg on bg (onFocus: another bg while the row is focused, 0 = the same).
+    void chip(SpannableStringBuilder line, String b, int bg, int fg, int onFocus) {
+        int start = line.length();
+        line.append(b);
+        line.setSpan(new Chip(m.dp, b, bg, fg, onFocus == 0 ? bg : onFocus), start, line.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        line.append(" ");
+    }
+
+    // A text color that follows its view's focus (a list row turns white under focus): a span can't take a
+    // ColorStateList, but the paint it gets carries the view's state.
+    static final class Tint extends CharacterStyle {
+        final int color, focused;
+
+        Tint(int color, int focused) {
+            this.color = color;
+            this.focused = focused;
+        }
+
+        @Override
+        public void updateDrawState(TextPaint tp) {
+            tp.setColor(StateSet.stateSetMatches(Main.FOCUSED, tp.drawableState) ? focused : color);
+        }
+    }
+
+    // A source's badge (4K, DV, REMUX…): white text on a 6 dp round chip of its color. It draws its own label: in a
+    // line cut with "…" the text it is handed has its letters swapped for U+FFFC (drawn as "OBJ").
+    static final class Chip extends ReplacementSpan {
+        final float dp; // the screen's density
+        final String label;
+        final int color, text, focused;
+        boolean onFocus; // its row's state, from the paint updateDrawState gets (see Tint)
+
+        @Override
+        public void updateDrawState(TextPaint tp) {
+            onFocus = StateSet.stateSetMatches(Main.FOCUSED, tp.drawableState);
+        }
+
+        Chip(float dp, String label, int color, int text, int focused) {
+            this.dp = dp;
+            this.label = label;
+            this.color = color;
+            this.text = text;
+            this.focused = focused;
+        }
+
+        @Override
+        public int getSize(Paint p, CharSequence t, int start, int end, Paint.FontMetricsInt fm) {
+            return Math.round(p.measureText(label) + 14 * dp);
+        }
+
+        @Override
+        public void draw(Canvas c, CharSequence t, int start, int end, float x, int top, int y, int bottom, Paint p) {
+            int was = p.getColor();
+            p.setColor(onFocus ? focused : color);
+            c.drawRect(x, top, x + p.measureText(label) + 14 * dp, bottom, p); // LampaX Lite: square
+            p.setColor(text);
+            c.drawText(label, x + 7 * dp, y, p);
+            p.setColor(was);
+        }
+    }
+
+    // A section's title on a page (Search's): 22 sp medium, 12 dp over what it heads.
+    TextView heading(String title, int top) {
+        TextView t = text(title, 22, Theme.text());
+        t.setTypeface(m.medium);
+        t.setPadding(0, top, 0, m.dp(12));
+        return t;
+    }
+
+    // A keyboard key, `wide` keys wide.
+    TextView key(String label, int wide, View.OnClickListener action) {
+        TextView k = button(label, action);
+        int size = m.dp(52), high = m.dp(46), space = m.dp(4); // 46: the tab bar over them
+        k.setBackground(glass(Theme.CARD * m.dp, 0x22ffffff, 0)); // a rounded square, no edge
+        k.setTypeface(Typeface.DEFAULT);
+        k.setMinHeight(0);
+        k.setPadding(0, 0, 0, 0);
+        k.setGravity(Gravity.CENTER);
+        k.setSingleLine(); // 46 dp high: a second line would be cut in half; too long a label ends in …
+        k.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size * wide + (wide - 1) * space, high);
+        lp.setMargins(0, 0, space, space);
+        k.setLayoutParams(lp);
+        return k;
+    }
+
+    // A group the arrows never leave (a side sheet, the grade bar's pills): at its edges they stop.
+    LinearLayout trapped() {
+        return trapped(m);
+    }
+
+    static LinearLayout trapped(Context c) {
+        return new LinearLayout(c) {
+            @Override
+            public View focusSearch(View focused, int direction) {
+                View next = super.focusSearch(focused, direction);
+                return next != null && inside(next, this) ? next : focused;
+            }
+        };
+    }
+
+    static final int[] PRESSED = {android.R.attr.state_pressed};
+
+    // LampaX Lite: a block whose text stays as it is under focus (a season card, an episode row): the surface fill,
+    // lighter when pressed, a 3 dp white edge when focused
+    Drawable block() {
+        StateListDrawable d = new StateListDrawable();
+        Theme.Skin on = Theme.Skin.of(m.dp, 0, Theme.panel(), 0);
+        on.setStroke(m.dp(3), Color.WHITE);
+        d.addState(Main.FOCUSED, on);
+        d.addState(PRESSED, Theme.Skin.of(m.dp, 0, PRESS, 0));
+        d.addState(new int[0], Theme.Skin.of(m.dp, 0, Theme.panel(), 0));
+        return d;
+    }
+
+    // LampaX Lite: the selected one (the tab shown, the season shown): the pressed fill and a 4 dp accent bar at the
+    // bottom; white when focused, as every control
+    static Drawable selected(float dp) {
+        android.graphics.drawable.LayerDrawable on = new android.graphics.drawable.LayerDrawable(new Drawable[] {
+            Theme.Skin.of(dp, 0, PRESS, 0), Theme.Skin.of(dp, 0, Theme.accent(), 0)});
+        on.setLayerGravity(1, Gravity.BOTTOM);
+        on.setLayerHeight(1, (int) (4 * dp));
+        StateListDrawable d = new StateListDrawable();
+        d.addState(Main.FOCUSED, Theme.Skin.of(dp, 0, Color.WHITE, 0));
+        d.addState(new int[0], on);
+        return d;
+    }
+    static final int PRESS = 0xff4a4e55; // a pressed button's fill
+
+    // A side sheet (⋯, Settings, Audio languages): flush right-edge .selectbox in hero theme, floating 392 dp otherwise.
+    LinearLayout sheet(String title, String sub, Runnable closed) {
+        boolean selectbox = Theme.hero();
+        LinearLayout panel = trapped();
+        panel.setOrientation(LinearLayout.VERTICAL);
+        int p12 = m.dp(12);
+        if (selectbox) {
+            int edgePx = Math.max(1, (int) m.dp);
+            Paint fill = new Paint(), border = new Paint();
+            fill.setColor(0xfc101218); // .selectbox__content rgba(16,18,24,.94), firmer: no scrim or blur
+            border.setColor(0x1affffff);
+            panel.setBackground(new Drawable() {
+                @Override
+                public void draw(Canvas c) {
+                    Rect b = getBounds();
+                    c.drawRect(b, fill);
+                    c.drawRect(b.left, b.top, b.left + edgePx, b.bottom, border);
+                }
+
+                @Override public void setAlpha(int a) {}
+                @Override public void setColorFilter(android.graphics.ColorFilter cf) {}
+
+                @Override
+                @SuppressWarnings("deprecation")
+                public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+            });
+            panel.setPadding(0, m.dp(24), 0, m.dp(12));
+        } else {
+            panel.setPadding(m.side, m.margin / 2, m.side, m.dp(16));
+            panel.setBackgroundColor(Theme.bg()); // LampaX Lite: a screen of its own (Main.showOverlay)
+        }
+        LinearLayout list = new LinearLayout(m);
+        list.setOrientation(LinearLayout.VERTICAL);
+        if (selectbox) list.setPadding(p12, 0, p12, 0);
+        TextView head = text(title, 28, Theme.text());
+        head.setTypeface(selectbox ? Typeface.create("sans-serif-light", Typeface.NORMAL) : m.medium);
+        int headX = selectbox ? m.dp(24) : 0;
+        head.setPadding(headX, 0, headX, 0);
+        if (selectbox) {
+            panel.addView(head);
+        } else { // LampaX Lite: [←] Title in one 64 dp line, as the head bar
+            LinearLayout bar = new LinearLayout(m);
+            bar.setGravity(Gravity.CENTER_VERTICAL);
+            TextView back = tab("←", false, v -> m.onKeyDown(android.view.KeyEvent.KEYCODE_BACK,
+                new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_BACK)));
+            back.setTextSize(24);
+            bar.addView(back, new LinearLayout.LayoutParams(m.dp(64), m.dp(64)));
+            head.setMaxLines(2);
+            head.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(0, -2, 1);
+            hp.setMarginStart(m.dp(16));
+            bar.addView(head, hp);
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
+            bp.bottomMargin = m.dp(sub == null ? 16 : 4);
+            list.addView(bar, bp);
+        }
+        if (sub != null) {
+            TextView s = text(sub, 15, Theme.muted());
+            s.setPadding(headX, m.dp(2), headX, m.dp(16));
+            (selectbox ? panel : list).addView(s);
+        }
+        ScrollView sv = new ScrollView(m);
+        sv.setSmoothScrollingEnabled(false);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.addView(list);
+        panel.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(m.dp(selectbox ? 340 : 392), -1, Gravity.END);
+        if (!selectbox) {
+            int margin = m.dp(16);
+            lp.setMargins(margin, margin, margin, margin);
+        }
+        m.showOverlay(panel, lp, closed);
+        return list;
+    }
+
+    // A sheet's line at its foot, over a rule (Settings: what the focused row does).
+    TextView footer(LinearLayout list) {
+        LinearLayout panel = (LinearLayout) list.getParent().getParent();
+        View rule = new View(m);
+        rule.setBackgroundColor(0x1affffff);
+        panel.addView(rule, -1, Math.max(1, (int) m.dp));
+        TextView t = text("", 15, 0xffdddddd);
+        t.setPadding(m.dp(12), m.dp(12), m.dp(12), m.dp(4));
+        panel.addView(t);
+        return t;
+    }
+
+    // A sheet's row: a list row, tighter, its detail up to 3 lines (the sheet is narrow).
+    LinearLayout sheetRow(CharSequence title, CharSequence detail, CharSequence end,
+                                  View.OnClickListener action) {
+        return sheetRow(m, m.dp, title, detail, end, action);
+    }
+
+    // c, dp: without Main
+    static LinearLayout sheetRow(Context c, float dp, CharSequence title, CharSequence detail, CharSequence end,
+                                 View.OnClickListener action) {
+        LinearLayout r = row(c, dp, title, detail, end, action); // LampaX Lite: the app's row, as row() makes it
+        if (detail != null) {
+            TextView d = (TextView) ((LinearLayout) (end != null ? r.getChildAt(0) : r)).getChildAt(1);
+            d.setSingleLine(false);
+            d.setMaxLines(3);
+            d.setPadding(0, (int) (2 * dp), 0, 0);
+        }
+        return r;
+    }
+
+    // A sheet's group heading (Settings' Display, Account, Playback).
+    TextView section(String title) {
+        TextView t = text(title, 15, Theme.muted());
+        t.setTypeface(m.medium);
+        t.setPadding(m.dp(12), m.dp(16), m.dp(12), m.dp(4));
+        return t;
+    }
+
+    View divider() {
+        View d = new View(m);
+        d.setBackgroundColor(0x1affffff);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Math.max(1, (int) m.dp));
+        lp.setMargins(m.dp(12), m.dp(4), m.dp(12), m.dp(8));
+        d.setLayoutParams(lp);
+        return d;
+    }
+
+    // The ✓ at a sheet row's end: the current mark, a chosen language ("" none); green, darker on a focused row.
+    static CharSequence check(boolean on) {
+        if (!on) return "";
+        SpannableStringBuilder s = new SpannableStringBuilder("✓");
+        s.setSpan(new Tint(Home.GREEN, 0xff0a7d3e), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return s;
+    }
+
+    // 40 % of the panel's height, never wider than the page (a phone held upright)
+    int qrPx() {
+        var screen = m.getResources().getDisplayMetrics();
+        return Math.min(screen.heightPixels * 2 / 5, screen.widthPixels - m.dp(120));
+    }
+
+    LinearLayout.LayoutParams qrBox() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(qrPx(), qrPx());
+        lp.setMargins(0, m.dp(8), 0, m.dp(8));
+        return lp;
+    }
+
+    // text as a QR code in v, black on white with the four-module quiet zone the standard asks for, at most 40 % of the height wide:
+    // a whole number of pixels a module, so no edge is blurred. Hidden when text doesn't fit (Qr.MAX_BYTES).
+    void qr(ImageView v, String text) {
+        int px = qrPx();
+        boolean[][] q;
+        try {
+            q = Qr.encode(text);
+        } catch (IllegalArgumentException e) {
+            v.setVisibility(View.GONE);
+            return;
+        }
+        int n = q.length + 8, k = Math.max(1, px / n), side = n * k;
+        int[] pixels = new int[side * side];
+        java.util.Arrays.fill(pixels, Color.WHITE);
+        for (int y = 0; y < q.length; y++) {
+            for (int x = 0; x < q.length; x++) {
+                if (!q[y][x]) continue;
+                for (int j = 0; j < k; j++) java.util.Arrays.fill(pixels, (y + 4) * k * side + j * side + (x + 4) * k, (y + 4) * k * side + j * side + (x + 5) * k, Color.BLACK);
+            }
+        }
+        v.setImageBitmap(Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888));
+        v.setVisibility(View.VISIBLE);
+    }
+
+    static LinearLayout.LayoutParams wrap() {
+        return new LinearLayout.LayoutParams(-2, -2);
+    }
+
+    // A button after another in a row: a gap before it.
+    LinearLayout.LayoutParams spaced() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.setMarginStart(m.dp(12));
+        return lp;
+    }
+
+    // A focusable text button (Watch, Search, Settings, the keyboard's keys): glass, a flat round shape, white at 13 %
+    // with a 1 dp edge; white with dark text under focus, so it can't be missed (a lighter gray was).
+    TextView button(String label, View.OnClickListener action) {
+        TextView b = text(label, 20, Theme.text());
+        b.setTypeface(m.medium);
+        b.setPadding(m.dp(16), 0, m.dp(16), 0);
+        b.setMinHeight(m.dp(64)); // LampaX Lite: big square buttons, easy to press
+        b.setMinWidth(m.dp(64));
+        b.setGravity(Gravity.CENTER);
+        b.setBackground(glass(0, Theme.panel(), 0));
+        b.setTextColor(new ColorStateList(new int[][] {Main.FOCUSED, {}}, new int[] {0xff111111, Theme.text()}));
+        b.setFocusable(true);
+        b.setOnClickListener(action);
+        return b;
+    }
+
+    // One of the tabs: the screen shown lit (here), the others plain; white under focus.
+    TextView tab(String label, boolean here, View.OnClickListener action) {
+        TextView t = text(label, 16, Theme.text());
+        t.setTypeface(m.medium);
+        t.setPadding(m.dp(4), 0, m.dp(4), 0);
+        t.setMinHeight(m.dp(64));
+        t.setSingleLine();
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        t.setGravity(Gravity.CENTER);
+        t.setBackground(here ? selected(m.dp) : glass(0, Theme.panel(), 0));
+        t.setTextColor(new ColorStateList(new int[][] {Main.FOCUSED, {}}, new int[] {0xff111111, here ? Color.WHITE : 0xffdddddd}));
+        t.setFocusable(true);
+        t.setOnClickListener(action);
+        return t;
+    }
+
+    // A focusable list row: a title line, an optional detail line and an optional label at its end (a source's
+    // ⚡ Cached); OK runs the action. Resting it draws nothing; focused, a white round row with dark text.
+    LinearLayout row(CharSequence title, CharSequence detail, View.OnClickListener action) {
+        return row(title, detail, null, action);
+    }
+
+    LinearLayout row(CharSequence title, CharSequence detail, CharSequence end, View.OnClickListener action) {
+        return row(m, m.dp, title, detail, end, action);
+    }
+
+    static LinearLayout row(Context c, float dp, CharSequence title, CharSequence detail, CharSequence end,
+                            View.OnClickListener action) {
+        LinearLayout r = new LinearLayout(c);
+        r.setFocusable(true);
+        StateListDrawable bg = new StateListDrawable();
+        bg.addState(Main.FOCUSED, shape(dp, 0, Color.WHITE, 0));
+        bg.addState(PRESSED, shape(dp, 0, PRESS, 0));
+        bg.addState(new int[] {android.R.attr.state_selected}, selected(dp)); // a season shown
+        bg.addState(new int[0], shape(dp, 0, Theme.panel(), 0)); // LampaX Lite: every row a big square button
+        r.setBackground(bg);
+        r.setMinimumHeight((int) (64 * dp));
+        r.setGravity(Gravity.CENTER_VERTICAL); // a one-line row: its name in the middle of the button
+        r.setPadding((int) (16 * dp), (int) (12 * dp), (int) (16 * dp), (int) (12 * dp));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = (int) (8 * dp);
+        r.setLayoutParams(lp);
+        LinearLayout lines = r; // the title and detail: the row itself, or its first column when there's an end label
+        if (end != null) {
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            lines = new LinearLayout(c);
+            lines.setDuplicateParentStateEnabled(true);
+            r.addView(lines, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        lines.setOrientation(LinearLayout.VERTICAL);
+        // The owner's call (2026-12-06): a title too long for the row scrolls while its row has focus, so it can be read.
+        // Marquee runs only on a selected TextView: selected follows the row's focus (its state, duplicated), every row
+        // whatever focus listener its caller sets.
+        TextView t = new TextView(c) {
+            @Override
+            protected void drawableStateChanged() {
+                super.drawableStateChanged();
+                boolean on = android.util.StateSet.stateSetMatches(Main.FOCUSED, getDrawableState());
+                if (on != isSelected()) setSelected(on);
+            }
+        };
+        t.setText(title instanceof String w ? Lang.t(w) : title);
+        t.setTextSize(20);
+        t.setTextColor(new ColorStateList(new int[][] {Main.FOCUSED, {}}, new int[] {0xff111111, Theme.text()}));
+        t.setDuplicateParentStateEnabled(true);
+        t.setMaxLines(3); // LampaX Lite: a long name wraps, never cut
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        lines.addView(t);
+        if (detail != null) {
+            TextView d = text(c, detail, 16, 0xffb0b0b0);
+            d.setTextColor(new ColorStateList(new int[][] {Main.FOCUSED, {}}, new int[] {0xff4a4a4a, 0xffb0b0b0}));
+            d.setDuplicateParentStateEnabled(true);
+            d.setMaxLines(2);
+            d.setEllipsize(TextUtils.TruncateAt.END);
+            d.setPadding(0, (int) (6 * dp), 0, 0);
+            d.setTag(DETAIL); // a source row's, set again when its audio is read
+            lines.addView(d);
+        }
+        if (end != null) {
+            TextView e = text(c, end, 20, Theme.text());
+            e.setTextColor(new ColorStateList(new int[][] {Main.FOCUSED, {}}, new int[] {0xff111111, 0xffdddddd}));
+            e.setDuplicateParentStateEnabled(true);
+            e.setPadding((int) (16 * dp), 0, 0, 0);
+            r.addView(e);
+        }
+        r.setOnClickListener(action);
+        return r;
+    }
+
+    // A flat round shape: fill, and a 1 dp edge when edge isn't 0 (Theme's: dropped in light, see Skin).
+    Theme.Skin shape(float radius, int fill, int edge) {
+        return shape(m.dp, radius, fill, edge);
+    }
+
+    static Theme.Skin shape(float dp, float radius, int fill, int edge) {
+        return Theme.Skin.of(dp, radius, fill, edge);
+    }
+
+    // A button's background: the shape in glass, white under focus.
+    Drawable glass(float radius, int fill, int edge) {
+        return new Glass(m.dp, radius, fill, edge);
+    }
+
+    // The two states of a button's glass.
+    static final class Glass extends StateListDrawable {
+        Glass(float dp, float radius, int fill, int edge) {
+            addState(Main.FOCUSED, Theme.Skin.of(dp, radius, Color.WHITE, 0));
+            addState(PRESSED, Theme.Skin.of(dp, radius, PRESS, 0)); // a touch: lighter, the text stays readable
+            addState(new int[0], Theme.Skin.of(dp, radius, fill, edge));
+        }
+    }
+
+    TextView text(CharSequence s, int sp, int color) {
+        return text(m, s, sp, color);
+    }
+
+    static TextView text(Context c, CharSequence s, int sp, int color) {
+        TextView t = new TextView(c);
+        t.setText(s instanceof String w ? Lang.t(w) : s); // every widget's words, in the interface language (Lang)
+        t.setTextSize(sp);
+        t.setTextColor(color);
+        return t;
+    }
+}

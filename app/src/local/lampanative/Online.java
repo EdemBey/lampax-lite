@@ -1,0 +1,229 @@
+package local.lampanative;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
+
+/**
+ * Our own balancers (Alloha and the ones to come): a search by title and the one link a row leads to. The sources
+ * screen asks for the providers Online has, and a row asks for its link when OK is pressed. The other sources
+ * (TorBox's) know nothing of it.
+ */
+public final class Online {
+    private Online() {}
+
+    // One row of a balancer's list: the film, the voice and the quality the balancer names, and where its link comes
+    // from (page, or the list's own API url). headers: what the link's requests need, once link(row) has asked. audio: the
+    // row's X-DDD-Audio entry as JSON text ({names, pick}: the stream's audio tracks and the one to select), "" none.
+    public record Row(String provider, String title, String voice, String quality, String size,
+                      String url, String page, Map<String, String> headers, String audio) {
+        public Row(String provider, String title, String voice, String quality, String size, String url, String page,
+                   Map<String, String> headers) {
+            this(provider, title, voice, quality, size, url, page, headers, "");
+        }
+
+        // The release's own name, when a balancer has one apart from the film's; Alloha names one thing.
+        public String name() {
+            return title;
+        }
+    }
+
+    // A named link: one quality of a voice ("1080p"), or one subtitle file ("Русский").
+    public record Track(String label, String url) {}
+
+    // A page a person must pass by hand (a human check) before the balancer answers: where to open it and the Referer.
+    public record Check(String url, String referer) {}
+
+    // One title a source lists for the user to choose (the plugin's similars element). key: what similarTitles.key gives, the
+    // saved choice; level: "src" (the source's own list) or "find" (the Kinopoisk lookup's); data: the source's own handle
+    // to open it (a post id, a page link, a Kinopoisk id).
+    public record Candidate(String title, String original, String year, String info, String key, String level, Object data) {}
+
+    // The list a search left to choose from, in the plugin's order; more: the next "Show more" page (a network call: off the
+    // UI thread), null when there is none.
+    public record Similars(List<Candidate> items, Supplier<Similars> more) {}
+
+    // What the last find on this thread left to choose from, by provider (Similar.KP: the Kinopoisk lookup's).
+    private static final ThreadLocal<Map<String, Similars>> LEFT = ThreadLocal.withInitial(java.util.HashMap::new);
+
+    // A search that was not settled leaves its candidates (null: settled, or nothing found).
+    static void leave(String source, Similars left) {
+        if (left == null || left.items().isEmpty()) LEFT.get().remove(source);
+        else LEFT.get().put(source, left);
+    }
+
+    // Whether a find on this thread asked for the Kinopoisk id (KpId.resolve): the screen then knows the source follows
+    // the lookup's chosen title.
+    private static final ThreadLocal<Boolean> KP_USED = ThreadLocal.withInitial(() -> false);
+
+    static void kpUsed(boolean used) {
+        KP_USED.set(used);
+    }
+
+    static boolean kpUsed() {
+        return KP_USED.get();
+    }
+
+    // The Kinopoisk lookup's list left on this thread by the find that just ran (the id-only sources ask by that id).
+    public static Similars kpLeft() {
+        return LEFT.get().get(Similar.KP);
+    }
+
+    // Provider.find with the title chosen before replayed: the plugin's probe.similars (episodeVariants) takes the saved
+    // title among the candidates, follows "Show more" for it (three pages, one when nothing is saved) and gives up after
+    // three replays; the list it ends with is what similars() then returns.
+    static List<Row> replay(Provider p, Film film, Home.Card card, int season, int episode) {
+        List<Row> rows = p.find(film, card, season, episode, null);
+        String id = card.type() + "_" + card.id();
+        for (int replays = 0; ; replays++) {
+            Similars left = p.similars();
+            if (left == null) return rows;
+            String saved = Similar.saved(id, p.name(), left.items().get(0).level());
+            List<Candidate> all = left.items();
+            Candidate hit = Similar.match(all, saved);
+            Similars page = left;
+            for (int more = 0; hit == null && page.more() != null && more < (saved == null ? 1 : 3); more++) {
+                Similars next = page.more().get();
+                if (next == null) break;
+                page = next;
+                all = Similar.merge(all, next.items());
+                hit = Similar.match(next.items(), saved);
+            }
+            if (hit == null || replays >= 3) {
+                leave(p.name(), new Similars(all, page.more()));
+                return rows;
+            }
+            rows = p.find(film, card, season, episode, hit);
+        }
+    }
+
+    public interface Provider {
+        String name();
+
+        // The balancer's rows for a film (season 0: a film, not a series): empty when it has none or can't be reached.
+        List<Row> find(String title, int season, int episode);
+
+        // The rows for an opened film: the card's year and TMDB id too, for a balancer that searches by them.
+        default List<Row> find(Film film, Home.Card card, int season, int episode) {
+            return find(film.name(), season, episode);
+        }
+
+        // The same for the title the user chose from similars() (null: none chosen, as find above); a source that lists
+        // candidates implements this and makes the 4-argument find Online.replay(...) of it.
+        default List<Row> find(Film film, Home.Card card, int season, int episode, Candidate pick) {
+            return find(film, card, season, episode);
+        }
+
+        // The candidates the last find on this thread left to choose from (several titles, or one not sure): valid right
+        // after the call, as problem(); null when it settled (rows or nothing). The saved choice is already replayed.
+        default Similars similars() {
+            return LEFT.get().get(name());
+        }
+
+        // What the link's requests need; empty until link(row) has signed it.
+        default Map<String, String> headers(Row row) {
+            return row.headers();
+        }
+
+        // Why the last find or link gave nothing, when the balancer knows (sign-in needed, Premium): shown to the user.
+        default String problem() {
+            return null;
+        }
+
+        // Set after a find or link that failed on a human check: the page to pass it on (TurboCheck); null otherwise.
+        default Check check() {
+            return null;
+        }
+
+        // Every quality the balancer gave for the row's voice (best first), valid right after link(row): the player's quality
+        // menu. Empty: the provider doesn't say (the picker then asks the voice's other rows, a row a quality).
+        default List<Track> qualities(Row row) {
+            return List.of();
+        }
+
+        // The row's subtitle files, valid right after link(row); empty when it has none.
+        default List<Track> subtitles(Row row) {
+            return List.of();
+        }
+
+        // Drops what the balancer keeps of a title between finds (its search, page, playlist): the next find asks again.
+        // Reload, a picked or forgotten title call it; a balancer that keeps nothing needs nothing.
+        default void forget(Home.Card card) {
+        }
+
+        // The player's own key for the row, valid right after link(row) (the plugin's ddd_key → X-DDD-Item-Keys); "": none.
+        default String itemKey(Row row) {
+            return "";
+        }
+
+        // Where the player lists and switches the row's voices (the plugin's X-DDD-Voiceover-Path); "": none.
+        default String voiceoverPath(Row row) {
+            return "";
+        }
+
+        // The audio track to select in the row's stream, as one X-DDD-Audio entry as JSON text ({names, pick}); "": none
+        // (the voice is the stream's own, or the balancer's voiceoverPath switches it).
+        default String audio(Row row) {
+            return row.audio();
+        }
+
+        // The balancer's own skip marks for the row, valid right after link(row): one X-DDD-Segments entry as JSON text
+        // (the plugin's {url} / {segments}); "": none, OnlineSkips then asks the public sources.
+        default String skips(Row row) {
+            return "";
+        }
+
+        // The best height the row's voice really has (1080, 2160), asked for each voice "Where to watch" draws: the
+        // plugin's qWatch for Alloha, the owner's call for CDNVideoHub (2026-12-10). 0: the provider can't say.
+        default int best(Row row) {
+            return 0;
+        }
+
+        // The row's direct link, null when it can't be had (the picker says so and stays where it was).
+        String link(Row row);
+    }
+
+    private static final List<Provider> ALL = new ArrayList<>();
+
+    // Once per provider at start: a second one with the same label is ignored.
+    public static synchronized void register(Provider p) {
+        if (p != null && ALL.stream().noneMatch(x -> x.name().equals(p.name()))) ALL.add(p);
+    }
+
+    // The reference plugin's balancer order (online_mod.js); a provider it does not name keeps its place before them.
+    private static final List<String> ORDER = List.of("Alloha", "Kodik", "HDrezka", "Collaps", "Collaps (DASH)", "Filmix", "FanCDN", "FanSerials", "CDNVideoHub",
+        "AniLibria.top", "Naruto Based", "Turbo");
+
+    static {
+        register(new AniLibria());
+        register(new Kodik());
+        register(new Filmix());
+        register(new CdnVideoHub());
+        register(new FanCdn());
+        register(new NarutoBased());
+        register(new FanSerials());
+        register(new Collaps(false));
+        register(new Collaps(true));
+    }
+
+    // The sources that answer a season's episode 0 or an OVA (Kodik's and Alloha's lists have them); the others know none.
+    // A film (season 0) or any other episode: all.
+    static final List<String> ZERO = List.of(KodikRows.NAME, "Alloha");
+
+    static List<Provider> of(int season, int episode) {
+        return of(season, episode, false);
+    }
+
+    static List<Provider> of(int season, int episode, boolean ova) {
+        List<Provider> out = all();
+        if (ova || season > 0 && episode == 0) out.removeIf(p -> !ZERO.contains(p.name()));
+        return out;
+    }
+
+    public static synchronized List<Provider> all() {
+        List<Provider> sorted = new ArrayList<>(ALL);
+        sorted.sort(java.util.Comparator.comparingInt(p -> ORDER.indexOf(p.name())));
+        return sorted;
+    }
+}

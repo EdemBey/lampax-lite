@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- TMDB's logo (res/drawable/tmdb.xml) is one long path, drawn once on Settings' About row. -->
+    <issue id="VectorPath" severity="ignore" />
+    <!-- English only, views built in code: no string resources to translate. -->
+    <issue id="SetTextI18n" severity="ignore" />
+    <!-- No XML layouts: views are built in code, so none needs the constructors layout tools inflate with. -->
+    <issue id="ViewConstructor" severity="ignore" />
+    <!-- The icon and banner come as PNGs for xhdpi (the stick: density 320) and xxxhdpi; Android scales those for any other TV. -->
+    <issue id="IconMissingDensityFolder" severity="ignore" />
+    <!-- The same sources build the legacy APK (minSdk 23, app/build.sh LEGACY=1): its version checks look needless at 28. -->
+    <issue id="ObsoleteSdkInt" severity="ignore" />
+</lint>
