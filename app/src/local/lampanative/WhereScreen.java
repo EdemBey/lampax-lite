@@ -275,7 +275,7 @@ final class WhereScreen extends Main.Part {
         // a film shows its name once, in the title: the line above is its original title, else its year
         String small = ova != null || !movie() ? film.name() : !film.original().isEmpty() && !film.original().equals(film.name()) ? film.original() : card.year();
         TextView series = m.ux.text(small.toUpperCase(Locale.ROOT), 12, 0x99ffffff);
-        series.setLetterSpacing(0.08f);
+        if (android.os.Build.VERSION.SDK_INT >= 21) series.setLetterSpacing(0.08f); // API 21
         series.setTypeface(m.medium);
         series.setSingleLine();
         series.setEllipsize(TextUtils.TruncateAt.END);

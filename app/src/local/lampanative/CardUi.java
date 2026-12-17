@@ -65,7 +65,7 @@ final class CardUi {
                 case TRAILER -> { // YouTube's red plate and its white triangle
                     p.setStyle(Paint.Style.FILL);
                     p.setColor(0xffff0000);
-                    c.drawRoundRect(1.5f, 5f, 22.5f, 19f, 5f, 5f, p);
+                    Ui.round(c, 1.5f, 5f, 22.5f, 19f, 5f, 5f, p);
                     p.setColor(Color.WHITE);
                     path.moveTo(10f, 8.8f);
                     path.lineTo(15.5f, 12f);

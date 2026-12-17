@@ -1,16 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- LampaX Lite: no animations anywhere: no window transitions, no overscroll stretch or glow. -->
+<!-- LampaX Lite: no animations anywhere: no window transitions, no overscroll stretch or glow. Holo for Android 4
+     (the KitKat APK); values-v21 has the same on Material. -->
 <resources>
-    <style name="Lite" parent="@android:style/Theme.Material.NoActionBar">
+    <style name="Lite" parent="@android:style/Theme.Holo.NoActionBar">
         <item name="android:windowAnimationStyle">@null</item>
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:scrollViewStyle">@style/LiteScroll</item>
         <item name="android:horizontalScrollViewStyle">@style/LiteHScroll</item>
     </style>
-    <style name="LiteScroll" parent="@android:style/Widget.Material.ScrollView">
+    <style name="LiteScroll" parent="@android:style/Widget.Holo.ScrollView">
         <item name="android:overScrollMode">never</item>
     </style>
-    <style name="LiteHScroll" parent="@android:style/Widget.Material.HorizontalScrollView">
+    <style name="LiteHScroll" parent="@android:style/Widget.Holo.HorizontalScrollView">
         <item name="android:overScrollMode">never</item>
     </style>
 </resources>

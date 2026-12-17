@@ -267,6 +267,7 @@ final class Updater extends Main.Part {
 
     // The APK copied into an install session; Android answers Status below.
     private static void commit(Context m, File apk, long size, String pkg) throws IOException {
+        if (android.os.Build.VERSION.SDK_INT < 21) throw new IOException("install sessions need Android 5"); // the KitKat APK: no in-app update
         PackageInstaller installer = m.getPackageManager().getPackageInstaller();
         // one left unanswered (Home pressed on Android's question, the process ended) keeps its copy of the APK for days
         for (PackageInstaller.SessionInfo left : installer.getMySessions()) installer.abandonSession(left.getSessionId());

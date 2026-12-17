@@ -265,7 +265,7 @@ final class Snow extends Main.Part implements SnowModel.Sink {
         pl.cv.scale(dp, dp);
         Path clip = new Path(); // the poster's rounded corners
         float r = p.radius / dp;
-        clip.addRoundRect(0, 0, pl.w, pl.h + r, r, r, Path.Direction.CW);
+        clip.addRoundRect(new android.graphics.RectF(0, 0, pl.w, pl.h + r), r, r, Path.Direction.CW);
         pl.cv.clipPath(clip);
         p.cap = pl.mask;
     }

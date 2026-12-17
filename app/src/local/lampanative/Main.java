@@ -159,7 +159,8 @@ public class Main extends Activity {
     final Runnable endBehindPlayer = () -> {
         if (!this.stopped || this.playing == null) return;
         if (PlayService.on) return; // the player reads through PlayProxy (Alloha, Turbo): the stream dies with the process
-        if (Timeline.waitsForReport(Progress.SENDING.get(), this.ui.getLooper().getQueue().isIdle())) {
+        if (Timeline.waitsForReport(Progress.SENDING.get(),
+                android.os.Build.VERSION.SDK_INT < 23 || this.ui.getLooper().getQueue().isIdle())) {
             this.ui.postDelayed(this.endBehindPlayer, 1000);
         }
         else Process.killProcess(Process.myPid());

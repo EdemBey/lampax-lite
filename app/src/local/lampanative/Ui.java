@@ -507,6 +507,20 @@ final class Ui {
         };
     }
 
+    // Canvas's float-edge drawRoundRect, drawOval and drawArc are API 21: their RectF forms are there from Android 1
+    // (the KitKat APK). A new RectF a call: some of these draw off the UI thread (baked pictures).
+    static void round(Canvas c, float l, float t, float r, float b, float rx, float ry, Paint p) {
+        c.drawRoundRect(new android.graphics.RectF(l, t, r, b), rx, ry, p);
+    }
+
+    static void oval(Canvas c, float l, float t, float r, float b, Paint p) {
+        c.drawOval(new android.graphics.RectF(l, t, r, b), p);
+    }
+
+    static void arc(Canvas c, float l, float t, float r, float b, float start, float sweep, boolean center, Paint p) {
+        c.drawArc(new android.graphics.RectF(l, t, r, b), start, sweep, center, p);
+    }
+
     static final int[] PRESSED = {android.R.attr.state_pressed};
 
     // LampaX Lite: a block whose text stays as it is under focus (a season card, an episode row): the surface fill,
@@ -524,13 +538,29 @@ final class Ui {
     // LampaX Lite: the selected one (the tab shown, the season shown): the pressed fill and a 4 dp accent bar at the
     // bottom; white when focused, as every control
     static Drawable selected(float dp) {
-        android.graphics.drawable.LayerDrawable on = new android.graphics.drawable.LayerDrawable(new Drawable[] {
-            Theme.Skin.of(dp, 0, PRESS, 0), Theme.Skin.of(dp, 0, Theme.accent(), 0)});
-        on.setLayerGravity(1, Gravity.BOTTOM);
-        on.setLayerHeight(1, (int) (4 * dp));
         StateListDrawable d = new StateListDrawable();
         d.addState(Main.FOCUSED, Theme.Skin.of(dp, 0, Color.WHITE, 0));
-        d.addState(new int[0], on);
+        d.addState(new int[0], new Drawable() { // the fill, the bar along its bottom (LayerDrawable's gravity is API 23)
+            final Paint paint = new Paint();
+
+            @Override
+            public void draw(Canvas c) {
+                Rect b = getBounds();
+                paint.setColor(PRESS);
+                c.drawRect(b, paint);
+                paint.setColor(Theme.accent());
+                c.drawRect(b.left, b.bottom - 4 * dp, b.right, b.bottom, paint);
+            }
+
+            @Override public void setAlpha(int a) {}
+            @Override public void setColorFilter(android.graphics.ColorFilter f) {}
+
+            @Override
+            @SuppressWarnings("deprecation") // Drawable's own
+            public int getOpacity() {
+                return android.graphics.PixelFormat.OPAQUE;
+            }
+        });
         return d;
     }
     static final int PRESS = 0xff4a4e55; // a pressed button's fill

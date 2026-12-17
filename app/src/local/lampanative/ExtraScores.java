@@ -385,7 +385,7 @@ final class ExtraScores extends Main.Part {
             float textMid = y - size * .35f; // the score's x-height middle, so the box sits on its line
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(dp);
-            c.drawRoundRect(x + dp / 2f, textMid - h / 2, x + w - dp / 2f, textMid + h / 2, 2 * dp, 2 * dp, p);
+            Ui.round(c, x + dp / 2f, textMid - h / 2, x + w - dp / 2f, textMid + h / 2, 2 * dp, 2 * dp, p);
             p.setStyle(Paint.Style.FILL);
             c.drawText(text, start, end, x + dp + pad, textMid - (p.ascent() + p.descent()) / 2, p);
             p.setStyle(style);

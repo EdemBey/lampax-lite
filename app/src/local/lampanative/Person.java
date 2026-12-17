@@ -105,8 +105,9 @@ record Person(String line, String about, List<Home.Row> rows) {
         }
 
         // "GB" → "United Kingdom", "" → "Any"
+        @SuppressWarnings("deprecation") // the constructor: Locale.Builder and forLanguageTag are API 21, Locale.of 36
         static String country(String code) {
-            return Lang.t(code.isEmpty() ? "Any" : new Locale.Builder().setRegion(code).build().getDisplayCountry(Locale.ENGLISH));
+            return Lang.t(code.isEmpty() ? "Any" : new Locale("", code).getDisplayCountry(Locale.ENGLISH));
         }
     }
 

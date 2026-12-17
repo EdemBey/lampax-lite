@@ -5,12 +5,13 @@ d8 rewrites most of them onto desugar_jdk_libs (classes2.dex) but not all: Compl
 as it is, and Android 6 then fails on it only when the call runs. Lint can't tell which, so this reads the dex.
 Usage: legacy-api.py <dexdump> <api-versions.xml> <classes.dex> <classes2.dex>. app/build.sh LEGACY=1 runs it.
 """
+import os
 import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
-MIN = 23
+MIN = int(os.environ.get("MIN_API", "23"))  # 19: the KitKat APK
 # Their own code picks a platform class by Android version: those calls never run on 6.
 GUARDED = ("Lokhttp3/internal/platform/", "Lorg/chromium/")
 # d8's stand-in for ExecutorService.close() (Java 19) asks ForkJoinPool.commonPool(); allowed while only a GUARDED class
@@ -64,5 +65,5 @@ for line in dump:
         if s > MIN:
             bad.add(f"{cls} calls {c}.{name}{sig} (API {s})")
 if bad:
-    print("The legacy APK calls Java APIs Android 6 lacks and desugar_jdk_libs doesn't add:", *sorted(bad), sep="\n  ")
+    print(f"The legacy APK calls Java APIs that API {MIN} lacks and desugar_jdk_libs doesn't add:", *sorted(bad), sep="\n  ")
     sys.exit(1)

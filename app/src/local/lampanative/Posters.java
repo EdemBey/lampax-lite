@@ -86,7 +86,7 @@ final class Posters extends Main.Part {
             this.percent = percent;
             setScaleType(ScaleType.CENTER_CROP);
             setImageDrawable(m.empty);
-            if (!m.soft && this.radius != 0) {
+            if (!m.soft && this.radius != 0 && android.os.Build.VERSION.SDK_INT >= 21) { // outlines are API 21
                 setOutlineProvider(new ViewOutlineProvider() {
                     @Override
                     public void getOutline(View v, Outline o) {
@@ -103,7 +103,7 @@ final class Posters extends Main.Part {
             boolean blank = getDrawable() == m.empty;
             float r = radius < 0 ? getWidth() / 2f : radius;
             if (blank) {
-                c.drawRoundRect(0, 0, getWidth(), getHeight(), r, r, m.gray);
+                Ui.round(c, 0, 0, getWidth(), getHeight(), r, r, m.gray);
             } else if (m.soft && shaded && getDrawable() instanceof BitmapDrawable d && d.getBitmap() != null) {
                 if (filled != d.getBitmap()) {
                     filled = d.getBitmap();
@@ -114,7 +114,7 @@ final class Posters extends Main.Part {
                 mx.setScale(k, k);
                 mx.postTranslate((getWidth() - filled.getWidth() * k) / 2, (getHeight() - filled.getHeight() * k) / 2);
                 fill.getShader().setLocalMatrix(mx);
-                c.drawRoundRect(0, 0, getWidth(), getHeight(), r, r, fill);
+                Ui.round(c, 0, 0, getWidth(), getHeight(), r, r, fill);
             } else {
                 super.onDraw(c);
             }
@@ -129,8 +129,8 @@ final class Posters extends Main.Part {
             bar(c, b.getWidth(), b.getHeight(), percent, m.dp);
             if (!corners || radius == 0) return;
             Path p = new Path();
-            if (radius < 0) p.addOval(0, 0, b.getWidth(), b.getHeight(), Path.Direction.CW);
-            else p.addRoundRect(0, 0, b.getWidth(), b.getHeight(), radius, radius, Path.Direction.CW);
+            if (radius < 0) p.addOval(new android.graphics.RectF(0, 0, b.getWidth(), b.getHeight()), Path.Direction.CW);
+            else p.addRoundRect(new android.graphics.RectF(0, 0, b.getWidth(), b.getHeight()), radius, radius, Path.Direction.CW);
             p.setFillType(Path.FillType.INVERSE_WINDING);
             Paint ground = new Paint(Paint.ANTI_ALIAS_FLAG);
             ground.setColor(Theme.bg());

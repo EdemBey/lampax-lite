@@ -40,7 +40,7 @@ final class SignIn extends Main.Part {
         list.addView(m.ux.text("On your phone, open", 22, 0xffdddddd));
         list.addView(site);
         code.setTypeface(m.medium);
-        code.setLetterSpacing(0.1f);
+        if (android.os.Build.VERSION.SDK_INT >= 21) code.setLetterSpacing(0.1f); // API 21
         code.setBackground(m.ux.shape(16 * m.dp, 0x14ffffff, 0x26ffffff));
         code.setPadding(m.dp(16), m.dp(4), m.dp(16), m.dp(4));
         code.setSingleLine();

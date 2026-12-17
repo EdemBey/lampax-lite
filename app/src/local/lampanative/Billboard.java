@@ -81,7 +81,7 @@ final class Billboard extends Main.Part {
 
         chip = m.ux.text("", 10, Color.WHITE);
         chip.setTypeface(Typeface.DEFAULT_BOLD);
-        chip.setLetterSpacing(0.14f);
+        if (android.os.Build.VERSION.SDK_INT >= 21) chip.setLetterSpacing(0.14f); // API 21
         chip.setBackground(m.ux.shape(m.dp(4), 0x29ffffff, 0));
         chip.setPadding(m.dp(8), m.dp(3), m.dp(8), m.dp(3));
         box.addView(chip, Ui.wrap());

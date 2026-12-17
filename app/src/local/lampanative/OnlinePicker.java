@@ -581,11 +581,11 @@ final class OnlinePicker extends Main.Part {
         protected void onDraw(Canvas cv) {
             float s = getWidth() / 128f, t = (getHeight() - 112 * s) / 2;
             paint.setColor(0xffffffff);
-            cv.drawRoundRect(0, t + 20 * s, 128 * s, t + 112 * s, 13 * s, 13 * s, paint);
+            Ui.round(cv, 0, t + 20 * s, 128 * s, t + 112 * s, 13 * s, 13 * s, paint);
             paint.setColor(0x3bffffff);
-            cv.drawRoundRect(30 * s, t, 98 * s, t + 26 * s, 8 * s, 8 * s, paint);
+            Ui.round(cv, 30 * s, t, 98 * s, t + 26 * s, 8 * s, 8 * s, paint);
             paint.setColor(0x82ffffff);
-            cv.drawRoundRect(11 * s, t + 8 * s, 117 * s, t + 84 * s, 13 * s, 13 * s, paint);
+            Ui.round(cv, 11 * s, t + 8 * s, 117 * s, t + 84 * s, 13 * s, 13 * s, paint);
         }
     }
 

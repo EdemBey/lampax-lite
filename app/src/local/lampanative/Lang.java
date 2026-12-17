@@ -31,8 +31,9 @@ final class Lang {
     }
 
     // dates in the interface language (Lampa's month_N / month_N_e strings)
+    @SuppressWarnings("deprecation") // the constructor: Locale.Builder and forLanguageTag are API 21, Locale.of 36
     static java.util.Locale locale() {
-        return ru() ? java.util.Locale.forLanguageTag("ru") : java.util.Locale.ENGLISH;
+        return ru() ? new java.util.Locale("ru") : java.util.Locale.ENGLISH;
     }
 
     static String title(String c) {
