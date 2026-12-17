@@ -85,6 +85,46 @@ final class HlsRewrite {
         return "/seg?u=" + encode(uri) + "&k=" + encode(key) + (t < 0 ? "" : "&t=" + t);
     }
 
+    // PlayProxy's plain relay (Android 4 and 5's players): https://host/path as <base>/v/host/path, so that a playlist's
+    // relative addresses come back here by themselves. Anything else (http, magnet, our own) stays as it is.
+    static String relay(String url, String base) {
+        return url.startsWith("https://") ? base + "/v/" + url.substring(8) : url;
+    }
+
+    // ...and back: the address behind a relay request's target
+    static String behind(String target) {
+        return "https://" + target.substring(3);
+    }
+
+    // A playlist read at url, its absolute and root addresses sent to the relay: HLS, or DASH (dash) as plain text.
+    static byte[] relayed(String text, String url, String base, boolean dash) {
+        if (dash) return text.replace("https://", base + "/v/").getBytes(StandardCharsets.UTF_8);
+        int path = url.indexOf('/', 8);
+        String host = path < 0 ? url : url.substring(0, path);
+        ByteArrayOutputStream out = new ByteArrayOutputStream(text.length() + text.length() / 4); // line by line, as bytes()
+        for (int from = 0, end; from < text.length(); from = end + 1) {
+            end = text.indexOf('\n', from);
+            if (end < 0) end = text.length();
+            String line = text.substring(from, end).trim();
+            if (line.startsWith("#")) {
+                Matcher m = ATTRIBUTE.matcher(line);
+                StringBuffer b = new StringBuffer(line.length() + 64);
+                while (m.find()) m.appendReplacement(b, Matcher.quoteReplacement("URI=\"" + rooted(m.group(1), host, base) + "\""));
+                line = m.appendTail(b).toString();
+            } else {
+                line = rooted(line, host, base);
+            }
+            byte[] b = line.getBytes(StandardCharsets.UTF_8);
+            out.write(b, 0, b.length);
+            out.write('\n');
+        }
+        return out.toByteArray();
+    }
+
+    private static String rooted(String uri, String host, String base) {
+        return relay(uri.startsWith("//") ? "https:" + uri : uri.startsWith("/") ? host + uri : uri, base);
+    }
+
     // encodeURIComponent: a space is %20, not a plus (a '+' in a signed url is its own).
     static String encode(String s) {
         return Url.enc(s).replace("+", "%20");

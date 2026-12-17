@@ -732,7 +732,7 @@ public class Main extends Activity {
                     b.setVisibility(View.GONE);
                 });
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-                lp.setMargins(0, 0, 0, dp(8));
+                lp.setMargins(0, dp(12), 0, dp(8));
                 rows.addView(b, lp);
             }
         }

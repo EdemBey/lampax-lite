@@ -463,7 +463,7 @@ final class WhereScreen extends Main.Part {
         chipBg.addState(Main.FOCUSED, op.outline(0x1fffffff, 0, 0, EM * 0.9f));
         chipBg.addState(new int[0], op.outline(0x00000000, 0, 0, EM * 0.9f));
         chips.setBackground(chipBg);
-        chips.setPadding(m.dp(EM * 0.2f), m.dp(EM * 0.2f), m.dp(EM * 0.2f), m.dp(EM * 0.2f));
+        chips.setPadding(0, m.dp(EM * 0.2f), 0, m.dp(EM * 0.2f)); // LampaX Lite: on the screen's margin
         chips.setOnKeyListener((v, code, e) -> {
             if (e.getAction() != android.view.KeyEvent.ACTION_DOWN) return false;
             if (code == android.view.KeyEvent.KEYCODE_DPAD_LEFT) { walkChips(-1); return true; }
@@ -1121,6 +1121,7 @@ final class WhereScreen extends Main.Part {
 
     private TextView chip(String src, String title, String count) {
         TextView c = m.ux.text(count.isEmpty() ? title : title + "  " + count, 14, 0xe6ffffff);
+        c.setTextColor(new ColorStateList(new int[][] {{android.R.attr.state_selected}, {}}, new int[] {0xff000000, 0xe6ffffff}));
         c.setTag(src == null ? "all" : src);
         c.setFocusable(false);
         c.setGravity(Gravity.CENTER);

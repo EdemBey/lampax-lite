@@ -217,6 +217,7 @@ final class Lang {
         "Indonesian", "Индонезийский", // lampa filter_lang_id
         "Information", "Информация", // lampa menu_about
         "Install DDD Player Plus", "Установить DDD Player Plus", // the owner's text
+        "Install VLC", "Установить VLC", // app
         "Interesting", "Смотрибельно", // lampa reactions_think
         "Interface", "Интерфейс", // lampa settings_main_interface
         "Irish", "Ирландский", // lampa filter_lang_ga
@@ -638,6 +639,7 @@ final class Lang {
         "Couldn't save the sign-in: ", "Не удалось сохранить вход: ", // app
         "Not ready yet.", "Ещё не готово.", // app
         "TorBox refused the key.", "TorBox не принял ключ.", // app
+        "To watch, install a video player, for example VLC.", "Чтобы смотреть, установите видеоплеер, например VLC.", // app
         "TorBox didn't answer.", "TorBox не отвечает.", // app
         "Torrentio unavailable.", "Torrentio недоступен.", // app
         "TorBox unavailable.", "TorBox недоступен.", // app

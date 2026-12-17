@@ -246,13 +246,10 @@ final class SearchScreen extends Main.Part {
             List<String> recent = Search.recent(m.settings().getString("searches", ""));
             if (!recent.isEmpty()) results.addView(m.ux.heading("Recent searches", 0));
             for (String r : recent) results.addView(m.ux.row(r, null, v -> set(r)));
-            results.addView(m.ux.heading("Genres", recent.isEmpty() ? 0 : m.dp(24)));
-            LinearLayout line = null;
-            for (int i = 0; i < Search.GENRES.size(); i++) { // 3 a row: 3 keys 3 wide fill the 508 dp
-                if (i % 3 == 0) results.addView(line = new LinearLayout(m));
-                String g = Search.GENRES.get(i);
-                line.addView(m.ux.key(g, 3, v -> m.filmPage.showGenre(g)));
-            }
+            results.addView(m.ux.heading("Genres", m.dp(24)));
+            LinearLayout grid = m.ux.buttonFlow(); // LampaX Lite: big buttons, two to a line, as the film page's
+            for (String g : Search.GENRES) m.filmPage.button(grid, m.ux.button(g, v -> m.filmPage.showGenre(g)));
+            results.addView(grid);
         } else if (found != null && found.isEmpty()) {
             results.addView(m.ux.text("Nothing found", 18, 0xff9a9a9a));
         }

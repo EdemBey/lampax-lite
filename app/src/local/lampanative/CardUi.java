@@ -198,7 +198,7 @@ final class CardUi {
         name.setTypeface(m.medium);
         name.setSingleLine();
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        name.setTextSize(20);
+        name.setTextSize(18); // the longest ("Избранное") whole in half a phone
         name.setTextColor(Color.WHITE);
         ImageView mark = new ImageView(m);
         mark.setImageDrawable(glyph);
@@ -218,9 +218,9 @@ final class CardUi {
         b.setBackground(m.ux.glass(0, Theme.panel(), 0));
         b.addView(mark, m.dp(24), m.dp(24));
         LinearLayout.LayoutParams lp = Ui.wrap();
-        lp.setMarginStart(m.dp(16));
+        lp.setMarginStart(m.dp(12));
         b.addView(name, lp);
-        b.setPadding(m.dp(16), 0, m.dp(16), 0);
+        b.setPadding(m.dp(16), 0, m.dp(8), 0);
         b.setContentDescription(label); // the button's key in the editor's saved lists: English, whatever the interface language
         b.setOnClickListener(action);
         return b;
@@ -237,14 +237,14 @@ final class CardUi {
         LinearLayout pill = new LinearLayout(m);
         pill.setFocusable(true);
         pill.setGravity(Gravity.CENTER_VERTICAL);
-        pill.setPadding(m.dp(7), m.dp(7), m.dp(18), m.dp(7));
+        pill.setPadding(m.dp(7), m.dp(7), m.dp(6), m.dp(7)); // LampaX Lite: room for a whole first name
         pill.setBackground(m.ux.glass(0, Theme.panel(), 0));
-        int size = m.dp(68);
+        int size = m.dp(54);
         if (photo instanceof Posters.Pic pic) pic.shaded = true; // over the backdrop: no dark corners
         pill.addView(photo, size, size);
         LinearLayout text = new LinearLayout(m);
         text.setOrientation(LinearLayout.VERTICAL);
-        text.setPadding(m.dp(14), 0, 0, 0);
+        text.setPadding(m.dp(10), 0, 0, 0);
         text.setDuplicateParentStateEnabled(true); // its texts follow the pill's focus through it
         TextView n = m.ux.text(name, 15, Color.WHITE), r = m.ux.text(role, 12, 0x8cffffff);
         n.setTypeface(m.medium);
@@ -369,8 +369,7 @@ final class CardUi {
 
     // The rate line: "★ 7.7 TMDB" and the other sources, each score in its colour, then the age and status tags.
     LinearLayout rateLine(List<Film.Score> scores, String cert, String status) {
-        LinearLayout row = new LinearLayout(m);
-        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout row = m.ux.buttonFlow(); // LampaX Lite: it wraps (three scores squeezed the last tag to a letter a line)
         int between = m.dp(18);
         for (Film.Score s : scores) {
             LinearLayout one = new LinearLayout(m);
@@ -394,6 +393,7 @@ final class CardUi {
             if (t.isEmpty()) continue;
             LinearLayout.LayoutParams lp = Ui.wrap();
             lp.setMarginEnd(m.dp(10));
+            lp.topMargin = m.dp(3); // the scores' middle: the flow aligns tops
             row.addView(tag(t), lp);
         }
         return row;

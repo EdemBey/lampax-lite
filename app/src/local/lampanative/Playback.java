@@ -137,8 +137,11 @@ final class Playback extends Main.Part {
                              String[] stills, String[] overviews, Map<String, String> skips,
                              Map<String, String> headers, List<Online.Track> subs, String thumbnail,
                              List<List<Online.Track>> itemSubs) {
-        Consumer<String> start = pkg -> startPlayer(pkg, url, title, audio, p, titles, stills, overviews, skips,
-            headers, subs, thumbnail, itemSubs);
+        Consumer<String> start = pkg -> {
+            PlayProxy.relayHeaders = headers;
+            startPlayer(pkg, PlayProxy.relay(url), title, audio, p.moved(PlayProxy::relay), titles, stills, overviews, skips,
+                headers, relayed(subs), thumbnail, itemSubs.stream().map(Playback::relayed).toList());
+        };
         PackageManager pm = m.getPackageManager();
         // every app that opens this link, as startPlayer hands it (a magnet: the torrent players only)
         Intent probe = new Intent(Intent.ACTION_VIEW);
@@ -160,6 +163,10 @@ final class Playback extends Main.Part {
             return;
         }
         choose(players, start);
+    }
+
+    private static List<Online.Track> relayed(List<Online.Track> subs) {
+        return subs.stream().map(t -> new Online.Track(t.label(), PlayProxy.relay(t.url()))).toList();
     }
 
     // The owner's ask: every player installed, with its icon, the user picks; Set as default keeps the pick. DDD's extras
@@ -196,10 +203,28 @@ final class Playback extends Main.Part {
     // Another player picked (pkg; null: none installed): it plays with the link alone. DDD Player Plus can be
     // installed from here when it isn't (its latest release from GitHub, Updater).
     private void notDdd(String pkg, List<String> players, Consumer<String> start) {
+        if (android.os.Build.VERSION.SDK_INT < 23) { // DDD Player Plus needs Android 6
+            if (pkg != null) start.accept(pkg);
+            else new AlertDialog.Builder(m).setMessage(Lang.t("To watch, install a video player, for example VLC."))
+                .setNeutralButton(Lang.t("Install VLC"), (d, w) -> vlc()).show();
+            return;
+        }
         AlertDialog.Builder b = new AlertDialog.Builder(m).setMessage(Lang.t("For full functions, play it in DDD Player Plus."));
         if (pkg != null) b.setTitle(label(m.getPackageManager(), pkg)).setPositiveButton(Lang.t("Play"), (d, w) -> start.accept(pkg));
         if (!players.contains(DddExtras.PLUS)) b.setNeutralButton(Lang.t("Install DDD Player Plus"), (d, w) -> m.updater.installPlayer());
         b.show();
+    }
+
+    // VLC in the app store, else its site
+    private void vlc() {
+        for (String at : new String[] {"market://details?id=org.videolan.vlc", "https://www.videolan.org/vlc/download-android.html"}) {
+            try {
+                m.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(at)));
+                return;
+            } catch (ActivityNotFoundException e) {
+                Log.w(Main.TAG, "nothing opens " + at);
+            }
+        }
     }
 
     // The app's name as its launcher shows it (its package when Android hides it)
@@ -379,9 +404,10 @@ final class Playback extends Main.Part {
         if (data.hasExtra("speed")) tracks.putFloat(p.card() + " speed", data.getFloatExtra("speed", 1f));
         else tracks.remove(p.card() + " speed");
         tracks.apply();
-        // DDD puts Kotlin Longs (checked: 4030 s of The Dark Knight came back)
+        // DDD puts Kotlin Longs (checked: 4030 s of The Dark Knight came back); VLC names them its own way
         // Ended: DDD says so, or (the official client's rule) it stopped past 96 % of the film
-        long pos = data.getLongExtra("position", 0), dur = data.getLongExtra("duration", 0);
+        long pos = data.getLongExtra("position", data.getLongExtra("extra_position", 0));
+        long dur = data.getLongExtra("duration", data.getLongExtra("extra_duration", 0));
         Log.i(Main.TAG, "player answered " + pos + "/" + dur + " ms, end_by " + data.getStringExtra("end_by"));
         boolean ended = "completion".equals(data.getStringExtra("end_by")) || dur > 0 && pos * 100 >= dur * 96;
         long[] t = p.saved(pos, dur, ended);

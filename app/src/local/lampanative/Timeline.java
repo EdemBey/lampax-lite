@@ -366,6 +366,13 @@ final class Timeline {
             this(key, card, season, episode, startMs, List.of());
         }
 
+        // the same with each episode's address changed by to (PlayProxy.relay)
+        Playing moved(java.util.function.UnaryOperator<String> to) {
+            List<Episode> list = new ArrayList<>();
+            for (Episode e : playlist) list.add(new Episode(e.season(), e.episode(), e.key(), e.name(), to.apply(e.url())));
+            return new Playing(key, card, season, episode, startMs, list);
+        }
+
         String[] save() {
             List<String> a = new ArrayList<>(List.of(key, card, String.valueOf(season), String.valueOf(episode),
                 String.valueOf(startMs)));

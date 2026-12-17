@@ -34,6 +34,15 @@ class UpdateTest {
         assert Update.parse(three, 26).url().endsWith("-legacy.apk");
         assert Update.parse(three, 30).url().endsWith("-cronet.apk");
         assert Update.parse(two, 26) == null;
+        // Android 4.4 and 5 take only the KitKat APK, and nothing else takes it
+        assert Update.parse(three, 19) == null : "no fallback";
+        String kitkat = "{\"name\":\"lampa-native-v0.1.0-kitkat.apk\",\"size\":3000000,\"digest\":\"sha256:" + SHA
+            + "\",\"browser_download_url\":\"" + base + "lampa-native-v0.1.0-kitkat.apk\"}";
+        String four = three.replace("\"assets\":[", "\"assets\":[" + kitkat + ",");
+        assert Update.parse(four, 19).url().endsWith("-kitkat.apk") && Update.parse(four, 22).url().endsWith("-kitkat.apk");
+        assert Update.parse(four, 23).url().endsWith("-legacy.apk");
+        assert Update.parse(four, 30).url().endsWith("-cronet.apk");
+        assert Update.parse(four, 34).url().endsWith("lampax-mobile-v0.1.0.apk");
     }
 
     // A release with both APKs, the cronet one first (as gh lists them by name): each build takes its own.
