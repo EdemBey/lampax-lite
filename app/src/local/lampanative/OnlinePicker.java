@@ -106,9 +106,8 @@ final class OnlinePicker extends Main.Part {
         infoPanel(f, c, pics); // LampaX Lite: built (its fields are filled), not shown: the list takes the phone's width
         LinearLayout right = Ui.trapped(m); // Left and Right never leave it
         right.setOrientation(LinearLayout.VERTICAL);
-        right.setPadding(m.dp(16), 0, m.dp(16), 0);
-        LinearLayout controls = new LinearLayout(m);
-        controls.setGravity(Gravity.CENTER_VERTICAL);
+        right.setPadding(m.side, 0, m.side, 0);
+        LinearLayout controls = m.ux.buttonFlow(); // LampaX Lite: the pills wrap
         TextView[] chip = new TextView[1];
         // Lampa's first pill, the magnifier and the query: OK types a title (filter.onSearch)
         View query = pill("", f.name(), View.generateViewId(), chip, v -> askQuery());
@@ -116,16 +115,17 @@ final class OnlinePicker extends Main.Part {
         LinearLayout q = (LinearLayout) query;
         q.removeViewAt(0);
         q.addView(new Magnifier(m), 0, new LinearLayout.LayoutParams(m.dp(20), m.dp(20)));
-        controls.addView(query);
+        LinearLayout.LayoutParams own = new LinearLayout.LayoutParams(-2, -2);
+        own.setMarginEnd(m.dp(8));
+        controls.addView(query, own);
         firstPill = pill("Balancer", label(p), pillId, chip, v -> balancerSheet());
         balancerChip = chip[0];
         LinearLayout.LayoutParams first = new LinearLayout.LayoutParams(-2, -2);
-        first.setMarginStart(m.dp(EM));
+        first.setMarginEnd(m.dp(8));
         controls.addView(firstPill, first);
         View filter = pill("Filter", OnlineList.summary("", quality), filterId, chip, v -> filterSheet());
         filterChip = chip[0];
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-2, -2);
-        gap.setMarginStart(m.dp(EM));
         controls.addView(filter, gap);
         right.addView(controls, new LinearLayout.LayoutParams(-1, -2));
         ScrollView sv = new ScrollView(m);
@@ -135,7 +135,7 @@ final class OnlinePicker extends Main.Part {
         rows = new LinearLayout(m);
         rows.setOrientation(LinearLayout.VERTICAL);
         rows.setClipToPadding(false); // the focused card draws into the padding
-        rows.setPadding(m.dp(EM), m.dp(EM * 1.5f), m.dp(EM), m.dp(36)); // room for the focused card's widening
+        rows.setPadding(0, m.dp(EM * 1.5f), 0, m.dp(36));
         sv.addView(rows);
         LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(-1, 0, 1);
         right.addView(sv, under);
@@ -192,17 +192,17 @@ final class OnlinePicker extends Main.Part {
         LinearLayout b = new LinearLayout(m);
         b.setId(id);
         b.setGravity(Gravity.CENTER_VERTICAL);
-        b.setPadding(m.dp(EM * 1.4f), 0, m.dp(EM * 1.2f), 0);
-        b.setMinimumHeight(m.dp(40));
-        b.setBackground(m.ux.glass(m.pill, 0x1affffff, Theme.edge()));
+        b.setPadding(m.dp(16), 0, m.dp(16), 0); // LampaX Lite: the 48 dp surface pill of the other screens
+        b.setMinimumHeight(m.dp(48));
+        b.setBackground(m.ux.glass(0, Theme.panel(), 0));
         b.setFocusable(true);
         b.setOnClickListener(act);
         ColorStateList ink = new ColorStateList(new int[][] {Main.FOCUSED, {}}, new int[] {0xff111111, 0xffffffff});
-        TextView t = m.ux.text(label, 15, 0xffffffff);
+        TextView t = m.ux.text(label, 16, 0xffffffff);
         t.setTextColor(ink);
         t.setDuplicateParentStateEnabled(true);
         b.addView(t);
-        TextView chip = m.ux.text(value, 11, 0xffffffff);
+        TextView chip = m.ux.text(value, 13, 0xffffffff);
         chip.setTextColor(ink);
         chip.setBackground(outline(0x59808080, 0, 0, 3.4f));
         chip.setPadding(m.dp(5), m.dp(2), m.dp(5), m.dp(2));

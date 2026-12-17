@@ -446,7 +446,7 @@ final class WhereScreen extends Main.Part {
         LinearLayout bar = new LinearLayout(m);
         bar.setBackgroundColor(Theme.panel());
         barFill = new View(m);
-        barFill.setBackground(op.outline(LOADING, 0, 0, EM));
+        barFill.setBackground(op.outline(Theme.accent(), 0, 0, EM));
         barRest = new View(m);
         bar.addView(barFill, new LinearLayout.LayoutParams(0, -1, 0));
         bar.addView(barRest, new LinearLayout.LayoutParams(0, -1, 1));
@@ -818,14 +818,15 @@ final class WhereScreen extends Main.Part {
                 if (!s.badge().isEmpty()) s.head.right.addView(chip(s.badge(), s.badge()), chipGap());
                 s.head.right.addView(chip(Lang.t("voices: ") + s.groups.size(), ""), chipGap());
                 LinearLayout line = null;
+                int cols = m.getResources().getConfiguration().screenWidthDp < 600 ? 1 : 3; // LampaX Lite: a phone shows whole names
                 for (int i = 0; i < s.groups.size(); i++) {
-                    if (i % 3 == 0) {
+                    if (i % cols == 0) {
                         line = new LinearLayout(m);
                         s.box.addView(line, new LinearLayout.LayoutParams(-1, -2));
                     }
                     line.addView(tile(s, s.groups.get(i)));
                 }
-                while (line != null && line.getChildCount() < 3) line.addView(new View(m), new LinearLayout.LayoutParams(0, 0, 1));
+                while (line != null && line.getChildCount() < cols) line.addView(new View(m), new LinearLayout.LayoutParams(0, 0, 1));
             }
         }
         marks();
@@ -848,6 +849,7 @@ final class WhereScreen extends Main.Part {
         LinearLayout t = new LinearLayout(m);
         t.setGravity(Gravity.CENTER_VERTICAL);
         t.setFocusable(true);
+        t.setMinimumHeight(m.dp(48));
         StateListDrawable bg = new StateListDrawable();
         bg.addState(Main.FOCUSED, op.outline(Color.WHITE, 0, 0, EM * 0.7f));
         bg.addState(new int[0], op.outline(0x0affffff, 0x12ffffff, 1, EM * 0.7f));
@@ -1133,6 +1135,10 @@ final class WhereScreen extends Main.Part {
         bg.addState(Ui.PRESSED, op.outline(Ui.PRESS, 0, 0, 0));
         bg.addState(new int[0], op.outline(Theme.panel(), 0, 0, 0));
         c.setBackground(bg);
+        c.setOnClickListener(v -> { // LampaX Lite: a finger picks it (a remote walks them: walkChips)
+            filter = src.isEmpty() ? null : src;
+            applyFilter();
+        });
         return c;
     }
 

@@ -138,9 +138,10 @@ final class Playback extends Main.Part {
                              Map<String, String> headers, List<Online.Track> subs, String thumbnail,
                              List<List<Online.Track>> itemSubs) {
         Consumer<String> start = pkg -> {
-            PlayProxy.relayHeaders = headers;
+            Map<String, String> own = DddExtras.headers(pkg, headers);
+            PlayProxy.relayHeaders = own;
             startPlayer(pkg, PlayProxy.relay(url), title, audio, p.moved(PlayProxy::relay), titles, stills, overviews, skips,
-                headers, relayed(subs), thumbnail, itemSubs.stream().map(Playback::relayed).toList());
+                own, relayed(subs), thumbnail, itemSubs.stream().map(Playback::relayed).collect(java.util.stream.Collectors.toList()));
         };
         PackageManager pm = m.getPackageManager();
         // every app that opens this link, as startPlayer hands it (a magnet: the torrent players only)
@@ -166,7 +167,7 @@ final class Playback extends Main.Part {
     }
 
     private static List<Online.Track> relayed(List<Online.Track> subs) {
-        return subs.stream().map(t -> new Online.Track(t.label(), PlayProxy.relay(t.url()))).toList();
+        return subs.stream().map(t -> new Online.Track(t.label(), PlayProxy.relay(t.url()))).collect(java.util.stream.Collectors.toList());
     }
 
     // The owner's ask: every player installed, with its icon, the user picks; Set as default keeps the pick. DDD's extras

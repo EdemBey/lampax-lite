@@ -286,6 +286,7 @@ public class Main extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         LegacyTls.install(); // before any request: Android 6 needs Let's Encrypt's root
+        if (android.os.Build.VERSION.SDK_INT < 23) Online.drop(CollapsRows.NAME_DASH); // VP9 in WebM: no player of Android 4 and 5 takes it
         // The manifest draws in software; the GPU (the default since 2026-11-30) is switched on here unless Settings
         // chose software (Android can switch a window's GPU on, never off). On the owner's box (Amlogic, 4 cores):
         // software takes ~90% of a core on the UI thread, a frame every ~300 ms; GPU ~10% and 33 ms. Software keeps

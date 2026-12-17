@@ -66,25 +66,26 @@ final class SourcesScreen extends Main.Part {
         block.setOrientation(LinearLayout.VERTICAL);
         block.addView(words);
         // the plugin's Filter and Sort buttons
-        LinearLayout bar = new LinearLayout(m);
+        LinearLayout bar = m.ux.buttonFlow(); // LampaX Lite: wraps on a narrow phone
         TextView filter = m.ux.button("Filter", null);
         TextView sort = m.ux.button("Sort", null);
         for (TextView b : new TextView[] {filter, sort}) {
             b.setTextSize(16);
             b.setMinHeight(m.dp(48));
             b.setPadding(m.dp(16), 0, m.dp(16), 0);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.setMarginEnd(m.dp(8));
+            bar.addView(b, lp);
         }
-        bar.addView(filter);
-        bar.addView(sort, m.ux.spaced());
         // the way back to the online balancers (OnlinePicker's Balancer sheet came here); an OVA's (Kitsu) list has none to go to
         if (!Online.all().isEmpty() && !f.imdb().startsWith("kitsu:")) {
             TextView balancer = m.ux.button("Balancer", v -> balancerSheet(f, c, season, episode));
             balancer.setTextSize(16); // as Filter and Sort
             balancer.setMinHeight(m.dp(48));
             balancer.setPadding(m.dp(16), 0, m.dp(16), 0);
-            bar.addView(balancer, m.ux.spaced());
+            bar.addView(balancer);
         }
-        LinearLayout.LayoutParams row = new LinearLayout.LayoutParams(-2, -2);
+        LinearLayout.LayoutParams row = new LinearLayout.LayoutParams(-1, -2);
         row.topMargin = m.dp(12);
         block.addView(bar, row);
         LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(-1, -2);

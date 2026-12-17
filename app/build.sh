@@ -95,6 +95,10 @@ fi
 # The same commit gives the same APK: classes.dex dated at the commit, no extra file attributes, no v1 signature
 # (its entries carry the signing time). TZ: zip stores local time.
 stamp=$(date -u -r "$at" +%Y%m%d%H%M.%S 2>/dev/null || date -u -d "@$at" +%Y%m%d%H%M.%S)
+if [ "${KITKAT:-}" = 1 ]; then # LegacyTls reads the roots from the APK's top
+    cp ../tools/lib/conscrypt/cacert.pem build/
+    DEXES+=(cacert.pem)
+fi
 (cd build && TZ=UTC touch -t "$stamp" "${DEXES[@]}" && TZ=UTC zip -qX unsigned.apk "${DEXES[@]}")
 JNI=
 if [ "${CRONET:-}" = 1 ]; then JNI=../tools/lib/cronet/jni; fi

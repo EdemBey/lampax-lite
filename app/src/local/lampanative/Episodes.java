@@ -139,7 +139,7 @@ final class Episodes extends Main.Part {
         h.addView(seasonMeta);
         h.addView(seasonPlot);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.setMargins(m.dp(4), m.dp(4), m.dp(4), m.dp(12));
+        lp.setMargins(0, m.dp(4), 0, m.dp(12)); // LampaX Lite: on the screen's margin
         h.setLayoutParams(lp);
         h.setTag((Runnable) () -> { // now, and again by remark(): /season came, or the marks
             if (shown == null) {
@@ -302,7 +302,7 @@ final class Episodes extends Main.Part {
         r.setPadding(m.dp(4), m.dp(4), m.dp(4), m.dp(4));
         r.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2);
-        rl.setMargins(m.dp(4), 0, m.dp(4), m.dp(6));
+        rl.setMargins(0, 0, 0, m.dp(6));
         r.setLayoutParams(rl);
         r.setOnClickListener(v -> m.filmPage.yani.ova(level, f, c, y, e));
         FrameLayout frame = new FrameLayout(m);
@@ -387,7 +387,7 @@ final class Episodes extends Main.Part {
         r.setPadding(m.dp(4), m.dp(4), m.dp(4), m.dp(4));
         r.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2);
-        rl.setMargins(m.dp(4), 0, m.dp(4), m.dp(6));
+        rl.setMargins(0, 0, 0, m.dp(6));
         r.setLayoutParams(rl);
         r.setOnClickListener(v -> {
             Kodik.openOn(null);

@@ -268,6 +268,7 @@ final class Updater extends Main.Part {
     }
 
     // The APK copied into an install session; Android answers Status below.
+    @android.annotation.SuppressLint("SetWorldReadable") // Android 4.4's installer is another app; the file is a public APK
     private static void commit(Context m, File apk, long size, String pkg) throws IOException {
         if (Build.VERSION.SDK_INT < 21) { // no install sessions: Android's installer reads the file itself, and asks
             if (!apk.setReadable(true, false)) throw new IOException("can't open the APK to the installer");

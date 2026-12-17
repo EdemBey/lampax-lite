@@ -232,6 +232,7 @@ final class SnowView extends SurfaceView implements SurfaceHolder.Callback, Chor
     }
 
     // The drawer's thread: one frame every DRAW_MS from the published step, until it is stopped with the surface.
+    @android.annotation.SuppressLint("ThreadConstraint") // View makes lint take every method here for a main thread one
     private void startDrawer() {
         if (drawer != null) return;
         quit = false;
