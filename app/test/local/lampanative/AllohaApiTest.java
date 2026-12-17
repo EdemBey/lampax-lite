@@ -64,7 +64,7 @@ class AllohaApiTest {
         assert asked[0] == 2; // two hours on: asked again
         AllohaApi.players("imdb=tt1", kept, ask);
         AllohaApi.players("imdb=tt1", kept, ask);
-        assert asked[0] == 4; // a failed answer is not kept
+        assert asked[0] == 6; // a failed answer is not kept; each time the mirror is asked after kinobox
     }
 
     void testIframeAndSubtitleHostRules() {

@@ -423,8 +423,9 @@ final class Alloha implements Online.Provider {
 
     private static String askPlayers(String query) {
         SharedPreferences sp = settings;
-        if (sp != null && System.currentTimeMillis() < sp.getLong(QUIET_KEY, 0)) return "";
         return AllohaApi.players(query, AllohaApi.KEPT, url -> {
+            boolean kinobox = url.startsWith(AllohaApi.PLAYERS);
+            if (kinobox && sp != null && System.currentTimeMillis() < sp.getLong(QUIET_KEY, 0)) return "";
             try {
                 Map<String, String> h = browser("cross-site", "empty", "cors");
                 h.put("Accept", "*/*");
@@ -432,11 +433,11 @@ final class Alloha implements Online.Provider {
                 h.put("Referer", PARENT + "/");
                 Answer a = get(url, h);
                 if (a.code() != 200) Log.w(Main.TAG, "players: HTTP " + a.code());
-                if (a.code() == 403 || a.code() == 429) quiet(sp);
+                if (kinobox && (a.code() == 403 || a.code() == 429)) quiet(sp);
                 return a.code() == 200 ? a.body() : "";
             } catch (IOException e) {
                 Log.w(Main.TAG, "players: " + e.getMessage());
-                if ("body too large".equals(e.getMessage())) quiet(sp);
+                if (kinobox && "body too large".equals(e.getMessage())) quiet(sp);
                 return "";
             }
         });

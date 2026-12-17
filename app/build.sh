@@ -12,8 +12,8 @@
 #           build/lampa-native-cronet.apk. Android 14 has Cronet in the platform and takes the plain APK.
 # LEGACY=1: the cronet APK for Android 6 to 8 (minSdk 23): d8 rewrites the Java library calls those lack onto
 #           desugar_jdk_libs (tools/desugar.sh), added as classes2.dex; written to build/lampa-native-legacy.apk.
-# KITKAT=1: the legacy APK for Android 4.4 (minSdk 19), without Cronet (Chromium 119 needs Android 5): the sources that
-#           need Chrome's handshake (Alloha's CDN, kinobox) may fail there. Its TLS is Conscrypt's (tools/conscrypt.sh). Android 4 loads no classes2.dex by itself
+# KITKAT=1: the legacy APK for Android 4.4 (minSdk 19), with Cronet 113, the last one built for it (119 needs Android 5).
+#           All its other TLS is Conscrypt's (tools/conscrypt.sh). Android 4 loads no classes2.dex by itself
 #           (d8 won't merge the library into classes.dex): App puts it on the class path. build/lampa-native-kitkat.apk.
 # DEBUGGABLE=1: for the emulator (tools/emulator.sh), whose user build has no root: run-as copies the sign-in in.
 set -euo pipefail
@@ -39,13 +39,15 @@ DESUGAR=()
 if [ "${KITKAT:-}" = 1 ]; then LEGACY=1; fi
 if [ "${LEGACY:-}" = 1 ]; then
     MIN=23
-    if [ "${KITKAT:-}" = 1 ]; then MIN=19; else CRONET=1; fi # Android 6 to 8 have no Cronet of their own either
+    CRONET=1 # none of these has a Cronet of its own either
+    if [ "${KITKAT:-}" = 1 ]; then MIN=19; fi
     ../tools/desugar.sh
     DESUGAR=(--desugared-lib ../tools/lib/desugar/desugar.json)
 fi
 if [ "${CRONET:-}" = 1 ]; then
-    ../tools/cronet.sh
-    for j in ../tools/lib/cronet/jars/*.jar; do LIBS_CP="$LIBS_CP:$j"; D8_LIBS+=("$j"); done
+    CR=../tools/lib/cronet
+    if [ "${KITKAT:-}" = 1 ]; then CR=../tools/lib/cronet-kitkat; KITKAT=1 ../tools/cronet.sh; else ../tools/cronet.sh; fi
+    for j in "$CR"/jars/*.jar; do LIBS_CP="$LIBS_CP:$j"; D8_LIBS+=("$j"); done
     SRC+=(cronet/local/lampanative/*.java cronet/androidx/core/os/*.java)
     OUT=lampa-native-cronet
 fi
@@ -100,11 +102,9 @@ if [ "${KITKAT:-}" = 1 ]; then # LegacyTls reads the roots from the APK's top
     DEXES+=(cacert.pem)
 fi
 (cd build && TZ=UTC touch -t "$stamp" "${DEXES[@]}" && TZ=UTC zip -qX unsigned.apk "${DEXES[@]}")
-JNI=
-if [ "${CRONET:-}" = 1 ]; then JNI=../tools/lib/cronet/jni; fi
-if [ "${KITKAT:-}" = 1 ]; then JNI=../tools/lib/conscrypt/jni; fi
-if [ -n "$JNI" ]; then # libcronet or libconscrypt as lib/<abi>/, dated at the commit like classes.dex
-    rm -rf build/lib && cp -R "$JNI" build/lib
+if [ "${CRONET:-}" = 1 ]; then # libcronet (and libconscrypt) as lib/<abi>/, dated at the commit like classes.dex
+    rm -rf build/lib && cp -R "$CR/jni" build/lib
+    if [ "${KITKAT:-}" = 1 ]; then cp -R ../tools/lib/conscrypt/jni/. build/lib/; fi
     find build/lib -type f -exec env TZ=UTC touch -t "$stamp" {} +
     (cd build && TZ=UTC zip -qXr unsigned.apk lib)
 fi

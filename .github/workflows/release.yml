@@ -45,7 +45,7 @@ jobs:
           # And for Android 6 to 8 (app/build.sh LEGACY=1): Cronet plus desugar_jdk_libs, minSdk 23.
           KEYSTORE="$RUNNER_TEMP/release.jks" LEGACY=1 app/build.sh
           cp app/build/lampa-native-legacy.apk "lampa-native-$GITHUB_REF_NAME-legacy.apk"
-          # And for Android 4.4 and 5 (app/build.sh KITKAT=1): no Cronet, its own TLS and roots, minSdk 19.
+          # And for Android 4.4 and 5 (app/build.sh KITKAT=1): Cronet 113, its own TLS and roots, minSdk 19.
           KEYSTORE="$RUNNER_TEMP/release.jks" KITKAT=1 app/build.sh
           rm "$RUNNER_TEMP/release.jks"
           cp app/build/lampa-native-kitkat.apk "lampa-native-$GITHUB_REF_NAME-kitkat.apk"

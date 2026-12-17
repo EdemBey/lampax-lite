@@ -21,6 +21,15 @@ class BodyTest {
     }
 
 
+    // Android 4.4's cache after a 304: the body still gzipped.
+    void testGzipLeftByTheCacheIsUnpacked() throws Exception {
+        java.io.ByteArrayOutputStream zipped = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.GZIPOutputStream out = new java.util.zip.GZIPOutputStream(zipped)) {
+            out.write(bytes(50_000));
+        }
+        assert Arrays.equals(Body.read(new ByteArrayInputStream(zipped.toByteArray()), zipped.size()), bytes(50_000));
+    }
+
     // A wrong, huge Content-Length (an error page, a broken server) allocates nothing big before a byte comes.
     void testHugeSizeSaidIsNotAllocated() throws Exception {
         assert Body.read(new ByteArrayInputStream(bytes(10)), Integer.MAX_VALUE).length == 10;
