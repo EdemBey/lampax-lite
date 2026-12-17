@@ -21,7 +21,7 @@ public class TestRunner {
         }
         int run = 0, failed = 0;
         for (Path p : classes) {
-            Class<?> c = Class.forName(root.relativize(p).toString().replace('/', '.').replaceAll("\\.class$", ""));
+            Class<?> c = Class.forName(root.relativize(p).toString().replace(java.io.File.separatorChar, '.').replaceAll("\\.class$", ""));
             var make = c.getDeclaredConstructor();
             make.setAccessible(true);
             Method[] methods = c.getDeclaredMethods();

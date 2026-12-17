@@ -13,7 +13,7 @@
 # LEGACY=1: the cronet APK for Android 6 to 8 (minSdk 23): d8 rewrites the Java library calls those lack onto
 #           desugar_jdk_libs (tools/desugar.sh), added as classes2.dex; written to build/lampa-native-legacy.apk.
 # KITKAT=1: the legacy APK for Android 4.4 (minSdk 19), without Cronet (Chromium 119 needs Android 5): the sources that
-#           need Chrome's handshake (Alloha's CDN, kinobox) may fail there. Android 4 loads no classes2.dex by itself
+#           need Chrome's handshake (Alloha's CDN, kinobox) may fail there. Its TLS is Conscrypt's (tools/conscrypt.sh). Android 4 loads no classes2.dex by itself
 #           (d8 won't merge the library into classes.dex): App puts it on the class path. build/lampa-native-kitkat.apk.
 # DEBUGGABLE=1: for the emulator (tools/emulator.sh), whose user build has no root: run-as copies the sign-in in.
 set -euo pipefail
@@ -50,7 +50,11 @@ if [ "${CRONET:-}" = 1 ]; then
     OUT=lampa-native-cronet
 fi
 if [ "${LEGACY:-}" = 1 ]; then OUT=lampa-native-legacy; fi
-if [ "${KITKAT:-}" = 1 ]; then OUT=lampa-native-kitkat; fi
+if [ "${KITKAT:-}" = 1 ]; then
+    ../tools/conscrypt.sh
+    D8_LIBS+=(../tools/lib/conscrypt/conscrypt.jar) # LegacyTls finds it by name
+    OUT=lampa-native-kitkat
+fi
 UPDATE_REPO=${UPDATE_REPO:-}
 if [ -n "$UPDATE_REPO" ] && [[ ! $UPDATE_REPO =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]]; then
     echo "UPDATE_REPO must be owner/name" >&2
@@ -92,8 +96,11 @@ fi
 # (its entries carry the signing time). TZ: zip stores local time.
 stamp=$(date -u -r "$at" +%Y%m%d%H%M.%S 2>/dev/null || date -u -d "@$at" +%Y%m%d%H%M.%S)
 (cd build && TZ=UTC touch -t "$stamp" "${DEXES[@]}" && TZ=UTC zip -qX unsigned.apk "${DEXES[@]}")
-if [ "${CRONET:-}" = 1 ]; then # libcronet as lib/<abi>/, dated at the commit like classes.dex
-    rm -rf build/lib && cp -R ../tools/lib/cronet/jni build/lib
+JNI=
+if [ "${CRONET:-}" = 1 ]; then JNI=../tools/lib/cronet/jni; fi
+if [ "${KITKAT:-}" = 1 ]; then JNI=../tools/lib/conscrypt/jni; fi
+if [ -n "$JNI" ]; then # libcronet or libconscrypt as lib/<abi>/, dated at the commit like classes.dex
+    rm -rf build/lib && cp -R "$JNI" build/lib
     find build/lib -type f -exec env TZ=UTC touch -t "$stamp" {} +
     (cd build && TZ=UTC zip -qXr unsigned.apk lib)
 fi

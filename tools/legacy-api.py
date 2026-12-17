@@ -13,7 +13,7 @@ import xml.etree.ElementTree as ET
 
 MIN = int(os.environ.get("MIN_API", "23"))  # 19: the KitKat APK
 # Their own code picks a platform class by Android version: those calls never run on 6.
-GUARDED = ("Lokhttp3/internal/platform/", "Lorg/chromium/")
+GUARDED = ("Lokhttp3/internal/platform/", "Lorg/chromium/", "Lorg/conscrypt/")
 # d8's stand-in for ExecutorService.close() (Java 19) asks ForkJoinPool.commonPool(); allowed while only a GUARDED class
 # (Chromium's ChromeThreadPoolExecutor) calls it, checked below. d8 names the class it lands in by what else it merges
 # there (…ExternalSyntheticBackport0, …ExternalSyntheticRecord0): any synthetic class.
