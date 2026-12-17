@@ -1083,7 +1083,7 @@ public class Main extends Activity {
         String key = Timeline.card(c);
         LinearLayout list = ux.sheet(c.name(), c.year(), null);
         // the subtitle sits in the panel in the hero theme (Ui.sheet), in the list otherwise
-        TextView sub = (TextView) (Theme.hero() ? (LinearLayout) list.getParent().getParent() : list).getChildAt(1);
+        TextView sub = (TextView) ((LinearLayout) list.getParent().getParent()).getChildAt(1);
         Film[] film = new Film[1];
         Sources.Source[] best = new Sources.Source[1];
         TextView playLine = null, sourcesLine = null;
@@ -1397,7 +1397,7 @@ public class Main extends Activity {
         for (String name : List.of("Home", "Search", "Settings")) { // no Coming up (the owner's call, 2026-12-08)
             TextView t = ux.tab(name, name.equals(here), v -> goTab(name, v));
             if (name.equals("Coming up")) t.setText(comingLabel(cub.comingOut()));
-            LinearLayout.LayoutParams lp = phone ? new LinearLayout.LayoutParams(0, -1, 1) : new LinearLayout.LayoutParams(dp(144), -1);
+            LinearLayout.LayoutParams lp = phone ? new LinearLayout.LayoutParams(-2, -1, 1) : new LinearLayout.LayoutParams(dp(144), -1);
             if (tabs.getChildCount() > 0) lp.setMarginStart(p4);
             tabs.addView(t, lp);
             if (here.equals("Home")) homeTabs.put(name, t);

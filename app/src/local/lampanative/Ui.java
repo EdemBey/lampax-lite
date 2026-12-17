@@ -619,12 +619,12 @@ final class Ui {
             bar.addView(head, hp);
             LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
             bp.bottomMargin = m.dp(sub == null ? 16 : 4);
-            list.addView(bar, bp);
+            panel.addView(bar, bp); // above the list: always on screen, and the rows count from 0
         }
         if (sub != null) {
             TextView s = text(sub, 15, Theme.muted());
             s.setPadding(headX, m.dp(2), headX, m.dp(16));
-            (selectbox ? panel : list).addView(s);
+            panel.addView(s);
         }
         ScrollView sv = new ScrollView(m);
         sv.setSmoothScrollingEnabled(false);

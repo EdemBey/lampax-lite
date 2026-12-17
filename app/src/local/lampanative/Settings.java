@@ -432,8 +432,9 @@ final class Settings extends Main.Part {
     // under focus; a pick is stored as 'language' and the app starts again (window.location.reload()), Back keeps it.
     void showLanguages() {
         LinearLayout list = m.ux.sheet(Lang.title(Lang.code), Lang.subtitle(Lang.code), null);
-        ViewGroup top = Theme.hero() ? (ViewGroup) list.getParent().getParent() : list; // where Ui.sheet put them
-        TextView head = (TextView) top.getChildAt(0), sub = (TextView) top.getChildAt(1);
+        ViewGroup top = (ViewGroup) list.getParent().getParent(); // where Ui.sheet put them
+        TextView head = (TextView) (Theme.hero() ? top : (ViewGroup) top.getChildAt(0)).getChildAt(Theme.hero() ? 0 : 1);
+        TextView sub = (TextView) top.getChildAt(1);
         for (var l : Lang.CODES.entrySet()) {
             String code = l.getKey();
             LinearLayout row = m.ux.sheetRow(new SpannableString(l.getValue()), null, Ui.check(code.equals(Lang.code)), v -> {
