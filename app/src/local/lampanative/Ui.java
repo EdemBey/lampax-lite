@@ -636,6 +636,9 @@ final class Ui {
             int margin = m.dp(16);
             lp.setMargins(margin, margin, margin, margin);
         }
+        panel.post(() -> { // the first row, not Back; before showOverlay's own
+            if (!panel.hasFocus()) list.requestFocus();
+        });
         m.showOverlay(panel, lp, closed);
         return list;
     }

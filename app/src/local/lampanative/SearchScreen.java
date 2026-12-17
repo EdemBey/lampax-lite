@@ -248,7 +248,11 @@ final class SearchScreen extends Main.Part {
             for (String r : recent) results.addView(m.ux.row(r, null, v -> set(r)));
             results.addView(m.ux.heading("Genres", m.dp(24)));
             LinearLayout grid = m.ux.buttonFlow(); // LampaX Lite: big buttons, two to a line, as the film page's
-            for (String g : Search.GENRES) m.filmPage.button(grid, m.ux.button(g, v -> m.filmPage.showGenre(g)));
+            for (String g : Search.GENRES) {
+                TextView b = m.ux.button(g, v -> m.filmPage.showGenre(g));
+                if (m.ux.small()) b.setTextSize(16);
+                m.filmPage.button(grid, b);
+            }
             results.addView(grid);
         } else if (found != null && found.isEmpty()) {
             results.addView(m.ux.text("Nothing found", 18, 0xff9a9a9a));
