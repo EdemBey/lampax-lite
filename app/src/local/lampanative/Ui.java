@@ -761,9 +761,9 @@ final class Ui {
 
     // One of the tabs: the screen shown lit (here), the others plain; white under focus.
     TextView tab(String label, boolean here, View.OnClickListener action) {
-        TextView t = text(label, 16, Theme.text());
+        TextView t = text(label, small() ? 14 : 16, Theme.text());
         t.setTypeface(m.medium);
-        t.setPadding(m.dp(4), 0, m.dp(4), 0);
+        t.setPadding(m.dp(small() ? 2 : 4), 0, m.dp(small() ? 2 : 4), 0);
         t.setMinHeight(m.dp(64));
         t.setSingleLine();
         t.setEllipsize(TextUtils.TruncateAt.END);
@@ -870,6 +870,9 @@ final class Ui {
             addState(new int[0], Theme.Skin.of(dp, radius, fill, edge));
         }
     }
+
+    // LampaX Lite: a 320 dp phone (480x800, the usual one on Android 4.4): the same buttons, their names a size less
+    boolean small() { return m.getResources().getConfiguration().screenWidthDp < 340; }
 
     TextView text(CharSequence s, int sp, int color) {
         return text(m, s, sp, color);

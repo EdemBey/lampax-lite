@@ -198,7 +198,7 @@ final class CardUi {
         name.setTypeface(m.medium);
         name.setSingleLine();
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        name.setTextSize(18); // the longest ("Избранное") whole in half a phone
+        name.setTextSize(m.ux.small() ? 15 : 18); // the longest ("Избранное") whole in half a phone
         name.setTextColor(Color.WHITE);
         ImageView mark = new ImageView(m);
         mark.setImageDrawable(glyph);
@@ -218,9 +218,9 @@ final class CardUi {
         b.setBackground(m.ux.glass(0, Theme.panel(), 0));
         b.addView(mark, m.dp(24), m.dp(24));
         LinearLayout.LayoutParams lp = Ui.wrap();
-        lp.setMarginStart(m.dp(12));
+        lp.setMarginStart(m.dp(m.ux.small() ? 8 : 12));
         b.addView(name, lp);
-        b.setPadding(m.dp(16), 0, m.dp(8), 0);
+        b.setPadding(m.dp(m.ux.small() ? 12 : 16), 0, m.dp(4), 0);
         b.setContentDescription(label); // the button's key in the editor's saved lists: English, whatever the interface language
         b.setOnClickListener(action);
         return b;
