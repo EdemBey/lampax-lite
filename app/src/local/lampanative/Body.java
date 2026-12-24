@@ -13,6 +13,13 @@ final class Body {
     static final int MAX = 8 << 20; // a page or an image, never video: more is a wrong answer, not an OOM
 
     static byte[] read(InputStream in, int size) throws IOException {
+        byte[] b = whole(in, size);
+        // Android 4.4's HTTP cache forgets Content-Encoding on a 304 and hands the kept gzip over as it is
+        if (b.length < 2 || b[0] != 0x1f || b[1] != (byte) 0x8b) return b;
+        return whole(new java.util.zip.GZIPInputStream(new java.io.ByteArrayInputStream(b)), -1);
+    }
+
+    private static byte[] whole(InputStream in, int size) throws IOException {
         byte[] b = new byte[size > 0 && size <= 4 << 20 ? size : 16384];
         int n = 0;
         while (true) {

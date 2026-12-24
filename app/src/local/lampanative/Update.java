@@ -76,14 +76,16 @@ final class Update {
         return pick(json, n -> n.endsWith(".apk"), PLAYER_MAX_BYTES);
     }
 
-    // The APK for this Android: below 9 only lampa-native-*-legacy.apk or lampax-mobile-*-legacy.apk (the others are minSdk 28 and can't install there),
-    // with no fallback; from 9 up as parse(json, cronet) with cronet below Android 14.
+    // The APK for this Android: below 6 only the *-kitkat.apk, below 9 only the *-legacy.apk (the others can't install
+    // there), with no fallback; from 9 up as parse(json, cronet) with cronet below Android 14.
     static Release parse(String json, int sdk) {
-        return sdk < 28 ? pick(json, n -> n.matches("(lampa-native|lampax-mobile)-.*-legacy\\.apk"), MAX_BYTES) : parse(json, sdk < 34);
+        if (sdk >= 28) return parse(json, sdk < 34);
+        String end = sdk < 23 ? "kitkat" : "legacy";
+        return pick(json, n -> n.matches("(lampa-native|lampax-mobile)-.*-" + end + "\\.apk"), MAX_BYTES);
     }
 
     private static Release pick(String json, boolean cronet) {
-        return pick(json, n -> n.matches("(lampa-native|lampax-mobile)-.*\\.apk") && !n.endsWith("-legacy.apk") && n.endsWith("-cronet.apk") == cronet, MAX_BYTES);
+        return pick(json, n -> n.matches("(lampa-native|lampax-mobile)-.*\\.apk") && !n.endsWith("-legacy.apk") && !n.endsWith("-kitkat.apk") && n.endsWith("-cronet.apk") == cronet, MAX_BYTES);
     }
 
     private static Release pick(String json, java.util.function.Predicate<String> named, long max) {

@@ -44,7 +44,7 @@ final class History extends Main.Part {
         TextView b = m.ux.button(Lang.t("History"), this::openHistory);
         b.setTag(HISTORY);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = m.dp(8);
+        lp.topMargin = m.dp(12);
         b.setLayoutParams(lp);
         historyTile = b;
         return historyTile;

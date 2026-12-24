@@ -159,7 +159,8 @@ public class Main extends Activity {
     final Runnable endBehindPlayer = () -> {
         if (!this.stopped || this.playing == null) return;
         if (PlayService.on) return; // the player reads through PlayProxy (Alloha, Turbo): the stream dies with the process
-        if (Timeline.waitsForReport(Progress.SENDING.get(), this.ui.getLooper().getQueue().isIdle())) {
+        if (Timeline.waitsForReport(Progress.SENDING.get(),
+                android.os.Build.VERSION.SDK_INT < 23 || this.ui.getLooper().getQueue().isIdle())) {
             this.ui.postDelayed(this.endBehindPlayer, 1000);
         }
         else Process.killProcess(Process.myPid());
@@ -285,6 +286,7 @@ public class Main extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         LegacyTls.install(); // before any request: Android 6 needs Let's Encrypt's root
+        if (android.os.Build.VERSION.SDK_INT < 23) Online.drop(CollapsRows.NAME_DASH); // VP9 in WebM: no player of Android 4 and 5 takes it
         // The manifest draws in software; the GPU (the default since 2026-11-30) is switched on here unless Settings
         // chose software (Android can switch a window's GPU on, never off). On the owner's box (Amlogic, 4 cores):
         // software takes ~90% of a core on the UI thread, a frame every ~300 ms; GPU ~10% and 33 ms. Software keeps
@@ -731,7 +733,7 @@ public class Main extends Activity {
                     b.setVisibility(View.GONE);
                 });
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-                lp.setMargins(0, 0, 0, dp(8));
+                lp.setMargins(0, dp(12), 0, dp(8));
                 rows.addView(b, lp);
             }
         }
@@ -1081,7 +1083,7 @@ public class Main extends Activity {
         String key = Timeline.card(c);
         LinearLayout list = ux.sheet(c.name(), c.year(), null);
         // the subtitle sits in the panel in the hero theme (Ui.sheet), in the list otherwise
-        TextView sub = (TextView) (Theme.hero() ? (LinearLayout) list.getParent().getParent() : list).getChildAt(1);
+        TextView sub = (TextView) ((LinearLayout) list.getParent().getParent()).getChildAt(1);
         Film[] film = new Film[1];
         Sources.Source[] best = new Sources.Source[1];
         TextView playLine = null, sourcesLine = null;
@@ -1395,7 +1397,7 @@ public class Main extends Activity {
         for (String name : List.of("Home", "Search", "Settings")) { // no Coming up (the owner's call, 2026-12-08)
             TextView t = ux.tab(name, name.equals(here), v -> goTab(name, v));
             if (name.equals("Coming up")) t.setText(comingLabel(cub.comingOut()));
-            LinearLayout.LayoutParams lp = phone ? new LinearLayout.LayoutParams(0, -1, 1) : new LinearLayout.LayoutParams(dp(144), -1);
+            LinearLayout.LayoutParams lp = phone ? new LinearLayout.LayoutParams(-2, -1, 1) : new LinearLayout.LayoutParams(dp(144), -1);
             if (tabs.getChildCount() > 0) lp.setMarginStart(p4);
             tabs.addView(t, lp);
             if (here.equals("Home")) homeTabs.put(name, t);

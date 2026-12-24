@@ -37,6 +37,7 @@
     </queries>
 
     <application
+        android:name="local.lampanative.App"
         android:label="LampaX Lite"
         android:icon="@drawable/icon"
         android:banner="@drawable/banner"

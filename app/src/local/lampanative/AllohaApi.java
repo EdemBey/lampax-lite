@@ -137,6 +137,8 @@ final class AllohaApi {
 
     // The players list everyone asks: api.kinobox.tv, the API onomovie.ru showed (onomovie no longer answers); the same answer.
     static final String PLAYERS = "https://api.kinobox.tv/api/players?";
+    // The same list at another address, asked when kinobox refuses (2026-12-17: it hangs up on every client).
+    static final String PLAYERS2 = "https://fbphdplay.top/api/players?";
     // Asked as kinobox's own page asks it (web.kino.bz/assets/index.js, class Je): ts is one random 0..9999 per session
     // (sessionId = Math.trunc(Math.random()*1e4)), and fetchWithCache keeps each answer two hours.
     static final int TS = (int) (Math.random() * 10_000);
@@ -152,6 +154,7 @@ final class AllohaApi {
         TitleKept.Held<String> h = kept.get(query);
         if (h != null) return h.data();
         String body = ask.apply(playersUrl(query, TS));
+        if (body.isEmpty()) body = ask.apply(PLAYERS2 + query);
         if (!body.isEmpty()) kept.put(query, new TitleKept.Held<>(body, null, null, false, null), PLAYERS_LIFE);
         return body;
     }

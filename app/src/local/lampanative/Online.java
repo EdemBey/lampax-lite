@@ -191,6 +191,10 @@ public final class Online {
         if (p != null && ALL.stream().noneMatch(x -> x.name().equals(p.name()))) ALL.add(p);
     }
 
+    static synchronized void drop(String name) {
+        ALL.removeIf(p -> p.name().equals(name));
+    }
+
     // The reference plugin's balancer order (online_mod.js); a provider it does not name keeps its place before them.
     private static final List<String> ORDER = List.of("Alloha", "Kodik", "HDrezka", "Collaps", "Collaps (DASH)", "Filmix", "FanCDN", "FanSerials", "CDNVideoHub",
         "AniLibria.top", "Naruto Based", "Turbo");

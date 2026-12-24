@@ -325,6 +325,12 @@ final class FilmPage extends Main.Part {
             // The row scrolls with the focus (a focused round button grows by its name) and fades at the edges it is cut at.
             lp.width = -1;
             below.addView(buttons, lp);
+            // LampaX Lite: Android 9 and later give no focus to a view not laid out yet, and the bar's tab took it
+            View first = buttons.getChildAt(0).getVisibility() == View.VISIBLE ? buttons.getChildAt(0) : buttons.getChildAt(1);
+            View level = Ui.levelOf(column);
+            m.ui.post(() -> {
+                if (m.pageTop == level && m.overlay == null && first != null && !buttons.hasFocus()) first.requestFocus();
+            });
         }
         if (picks && watchable && loaded) {
             plays.setPadding(m.dp(4), m.dp(12), 0, 0);

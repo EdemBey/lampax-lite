@@ -2,6 +2,7 @@ package local.lampanative;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.util.Log;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -47,6 +48,9 @@ final class PlayProxy {
     private static volatile boolean started;
     // Set once the socket is bound, so hls() never names a port that is not ours.
     private static volatile String base;
+    // The relay's secret path: without it another app, or a page in the browser, could fetch through us with the stream's
+    // headers. Kept with the port, for a player that outlived the process.
+    private static volatile String token;
 
     // The player asks for a segment at a time per rendition and each one waits on the CDN: fixed threads would queue.
     private static final ExecutorService WORKERS = Executors.newCachedThreadPool(r -> {
@@ -73,7 +77,9 @@ final class PlayProxy {
             return;
         }
         base = "http://" + HOST + ":" + server.getLocalPort();
-        prefs.edit().putInt("port", server.getLocalPort()).apply();
+        token = prefs.getString("token", null);
+        if (token == null) token = Long.toHexString(new java.security.SecureRandom().nextLong());
+        prefs.edit().putInt("port", server.getLocalPort()).putString("token", token).apply();
         started = true;
         Log.i(Main.TAG, "playproxy on " + base);
         Thread t = new Thread(() -> serve(server), "playproxy");
@@ -119,6 +125,44 @@ final class PlayProxy {
         if (base == null) return null;
         return base + "/turbo/stream.m3u8?u=" + HlsRewrite.encode(u) + "&e=" + HlsRewrite.encode(embed)
             + (s < 0 || ep < 0 ? "" : "&s=" + s + "&ep=" + ep);
+    }
+
+    // What the player would send with its requests (Playback's headers): the relay sends them itself.
+    // shortcut: kept in the process only; PlayService holds it while the player plays
+    static volatile Map<String, String> relayHeaders = Map.of();
+
+    // Android 4 and 5: a player there goes by the system's certificates and TLS, which no longer reach many of the CDNs
+    // (VLC on 4.4 calls HDrezka's an insecure site), so it gets the video through here, over the app's own (LegacyTls).
+    static String relay(String url) {
+        String base = PlayProxy.base;
+        return Build.VERSION.SDK_INT >= 23 || base == null ? url : HlsRewrite.relay(url, base + "/" + token);
+    }
+
+    private static void relay(OutputStream out, Request request) throws IOException {
+        String url = HlsRewrite.behind(request.target().substring(token.length() + 1));
+        String path = url.indexOf('?') < 0 ? url : url.substring(0, url.indexOf('?'));
+        boolean list = path.endsWith(".m3u8") || path.endsWith(".mpd");
+        Map<String, String> h = new LinkedHashMap<>();
+        h.put("User-Agent", request.headers().getOrDefault("user-agent", ""));
+        h.putAll(relayHeaders);
+        h.put("Accept-Encoding", "identity"); // the lengths and ranges the player asked about
+        if (!list) h.put("Range", request.headers().getOrDefault("range", ""));
+        try (Upstream c = Upstream.plain("GET", url, h, null, TIMEOUT_MS)) {
+            int code = c.code();
+            String type = String.valueOf(c.header("Content-Type")).toLowerCase(Locale.ROOT);
+            String to = c.header("Location");
+            if (code >= 300 && code < 400 && to != null) {
+                String base = PlayProxy.base + "/" + token;
+                reply(out, code, TEXT, Map.of("Location", to.startsWith("/") && !to.startsWith("//")
+                    ? "/" + token + "/v/" + url.substring(8, url.indexOf('/', 8)) + to : HlsRewrite.relay(to, base)), new byte[0]);
+            } else if (code < 300 && (list || type.contains("mpegurl") || type.contains("dash+xml"))) {
+                String text = new String(Body.read(c.body(), -1), StandardCharsets.UTF_8);
+                boolean dash = path.endsWith(".mpd") || type.contains("dash+xml");
+                reply(out, 200, dash ? "application/dash+xml" : HLS, Map.of(), HlsRewrite.relayed(text, url, PlayProxy.base + "/" + token, dash));
+            } else {
+                relay(out, c, code);
+            }
+        }
     }
 
     private static void serve(ServerSocket server) {
@@ -178,6 +222,8 @@ final class PlayProxy {
                 head(out, 204, Map.of("Access-Control-Allow-Methods", "GET, POST, OPTIONS",
                     "Access-Control-Allow-Headers", asked == null ? "*" : asked.replaceAll("[\\r\\n]", "")));
                 out.flush();
+            } else if (path.startsWith("/" + token + "/v/") && "GET".equals(request.method()) && Build.VERSION.SDK_INT < 23) {
+                relay(out, request);
             } else if (PLAYLIST.equals(path) || "/stream.m3u8".equals(path) || "/seg".equals(path)) {
                 if (!"GET".equals(request.method())) {
                     reply(out, 405, TEXT, Map.of("Allow", "GET"), "only GET".getBytes(StandardCharsets.UTF_8));

@@ -24,6 +24,15 @@ final class DddExtras {
         return PLUS.equals(pkg) || DDD.equals(pkg);
     }
 
+    // The stream's headers for this player: DDD's own X-DDD- ones only to DDD. Another sends them on to the CDN, which
+    // answers 431 to the kilobytes of a season's links.
+    static Map<String, String> headers(String pkg, Map<String, String> all) {
+        if (ddd(pkg)) return all;
+        Map<String, String> out = new LinkedHashMap<>(all);
+        out.keySet().removeIf(k -> k.startsWith("X-DDD-"));
+        return out;
+    }
+
     // Every app that opens the video (found: Android's order, an app once per activity), Plus and DDD first.
     static List<String> players(List<String> found) {
         List<String> out = new ArrayList<>();

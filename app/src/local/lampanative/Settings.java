@@ -139,8 +139,8 @@ final class Settings extends Main.Part {
         cols.addView(settingsHelp, hp);
         tab.addView(cols);
         // the help stays on the screen beside the rows: a long list scrolls, it doesn't
-        ((ScrollView) tab.getParent()).setOnScrollChangeListener((v, x, y, ox, oy) ->
-            settingsHelp.setTranslationY(Math.max(0, y - cols.getTop())));
+        if (android.os.Build.VERSION.SDK_INT >= 23) ((ScrollView) tab.getParent()).setOnScrollChangeListener((v, x, y, ox, oy) ->
+            settingsHelp.setTranslationY(Math.max(0, y - cols.getTop()))); // the help is hidden in Lite anyway
         m.updater.check();
         settingsAt = "Update"; // its first row (Drawing without one), as Search's first key and Coming up's first day
         settingsRows(settingsList, settingsHelp, false);
@@ -432,8 +432,9 @@ final class Settings extends Main.Part {
     // under focus; a pick is stored as 'language' and the app starts again (window.location.reload()), Back keeps it.
     void showLanguages() {
         LinearLayout list = m.ux.sheet(Lang.title(Lang.code), Lang.subtitle(Lang.code), null);
-        ViewGroup top = Theme.hero() ? (ViewGroup) list.getParent().getParent() : list; // where Ui.sheet put them
-        TextView head = (TextView) top.getChildAt(0), sub = (TextView) top.getChildAt(1);
+        ViewGroup top = (ViewGroup) list.getParent().getParent(); // where Ui.sheet put them
+        TextView head = (TextView) (Theme.hero() ? top : (ViewGroup) top.getChildAt(0)).getChildAt(Theme.hero() ? 0 : 1);
+        TextView sub = (TextView) top.getChildAt(1);
         for (var l : Lang.CODES.entrySet()) {
             String code = l.getKey();
             LinearLayout row = m.ux.sheetRow(new SpannableString(l.getValue()), null, Ui.check(code.equals(Lang.code)), v -> {
@@ -586,8 +587,9 @@ final class Settings extends Main.Part {
     }
 
     @SuppressLint("DiscouragedApi") // by name: build.sh makes no R class
+    @SuppressWarnings("deprecation") // Context.getDrawable is API 21; Resources' is there on Android 4
     Drawable drawable(String name) {
-        return m.getDrawable(m.getResources().getIdentifier(name, "drawable", m.getPackageName()));
+        return m.getResources().getDrawable(m.getResources().getIdentifier(name, "drawable", m.getPackageName()));
     }
 
     // A setting's row: its name and value on one line; focused, what it does at the sheet's foot.

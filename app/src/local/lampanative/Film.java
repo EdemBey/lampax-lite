@@ -320,11 +320,12 @@ record Film(String name, String original, String line, String overview, List<Sco
             tmdbCards(m.optJSONObject("similar"), tv ? "tv" : "movie"), Home.path(m, "backdrop_path"));
     }
 
+    @SuppressWarnings("deprecation") // the constructor: Locale.Builder and forLanguageTag are API 21, Locale.of 36
     private static String shortCountry(String iso) {
         return switch (iso) {
             case "US" -> "USA";
             case "GB" -> "UK";
-            default -> new Locale.Builder().setRegion(iso).build().getDisplayCountry(Locale.ENGLISH);
+            default -> new Locale("", iso).getDisplayCountry(Locale.ENGLISH);
         };
     }
 

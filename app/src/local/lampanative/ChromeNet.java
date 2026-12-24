@@ -76,7 +76,8 @@ final class ChromeNet {
         if (context == null) return false;
         try {
             // Cronet's init thread throws SecurityException without this, killing the process; test before building.
-            if (context.checkSelfPermission(android.Manifest.permission.ACCESS_NETWORK_STATE) != PackageManager.PERMISSION_GRANTED) {
+            if (android.os.Build.VERSION.SDK_INT >= 23 // below 23 a manifest permission is granted at install
+                && context.checkSelfPermission(android.Manifest.permission.ACCESS_NETWORK_STATE) != PackageManager.PERMISSION_GRANTED) {
                 throw new IllegalStateException("no ACCESS_NETWORK_STATE");
             }
             Context c = context.getApplicationContext();

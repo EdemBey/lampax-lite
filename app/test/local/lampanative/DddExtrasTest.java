@@ -15,6 +15,12 @@ class DddExtrasTest {
         assert DddExtras.ddd(DddExtras.PLUS) && DddExtras.ddd(DddExtras.DDD) && !DddExtras.ddd("vimu");
     }
 
+    void testOtherPlayersGetNoDddHeaders() {
+        java.util.Map<String, String> h = java.util.Map.of("Referer", "r", "X-DDD-Quality", "q");
+        assert DddExtras.headers(DddExtras.PLUS, h).size() == 2;
+        assert DddExtras.headers("org.videolan.vlc", h).equals(java.util.Map.of("Referer", "r"));
+    }
+
     void testListOfTwoQualities() {
         String j = DddExtras.qualityJson(List.of(t("1080p", "https://a/1"), t("720p", "//a/2")), "https://a/1");
         String plain = j.replace("\\/", "/"); // Android's org.json escapes slashes, the host's doesn't

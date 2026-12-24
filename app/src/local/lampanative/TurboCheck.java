@@ -96,20 +96,29 @@ public class TurboCheck extends Activity {
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
-        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        if (android.os.Build.VERSION.SDK_INT >= 21) s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW); // older: never mixed already
         s.setGeolocationEnabled(false);
         s.setSupportMultipleWindows(false);
         ua = s.getUserAgentString();
         // No addJavascriptInterface: the page reaches nothing of the app. Fresh cookies, as turbo.mjs drops wd_approval.
         CookieManager cm = CookieManager.getInstance();
-        cm.removeAllCookies(null);
+        if (android.os.Build.VERSION.SDK_INT >= 21) cm.removeAllCookies(null);
+        else removeAllCookiesOld(cm);
         cm.setAcceptCookie(true);
-        cm.setAcceptThirdPartyCookies(web, true); // the check's own frames sit on other obrut hosts
+        if (android.os.Build.VERSION.SDK_INT >= 21) cm.setAcceptThirdPartyCookies(web, true); // the check's own frames sit on other obrut hosts; older: accepted
         web.setWebViewClient(new WebViewClient() {
             // The page itself stays on obrut; its frames and scripts load as the page asks.
             @Override
+            @android.annotation.TargetApi(24) // Android calls this one only from 7; below it, the one after
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 return r.isForMainFrame() && !inside(r.getUrl());
+            }
+
+            // Android 6 and older ask this one (the request's is API 24), for the main frame only
+            @Override
+            @SuppressWarnings("deprecation")
+            public boolean shouldOverrideUrlLoading(WebView v, String url) {
+                return !inside(android.net.Uri.parse(url));
             }
 
             // Android 6 to 7.0: the WebView knows no Let's Encrypt root, and obrut's pages are signed by it. Proceed only
@@ -214,7 +223,7 @@ public class TurboCheck extends Activity {
         if (a == null) return;
         passed = true;
         Turbo.approve(a);
-        CookieManager.getInstance().flush();
+        if (android.os.Build.VERSION.SDK_INT >= 21) CookieManager.getInstance().flush(); // older WebViews write cookies by themselves
         Log.i(Main.TAG, "turbo check: passed");
         Toast.makeText(this, Lang.t("Turbo: done"), Toast.LENGTH_SHORT).show();
         Runnable then = done;
@@ -326,5 +335,10 @@ public class TurboCheck extends Activity {
                 c.drawCircle(x, y, r, paint);
             }
         }
+    }
+
+    @SuppressWarnings("deprecation") // CookieManager's own before API 21
+    private static void removeAllCookiesOld(CookieManager cm) {
+        cm.removeAllCookie();
     }
 }

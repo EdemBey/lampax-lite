@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- TMDB's own logo (themoviedb.org/about/logos-attribution, "blue short"), for the attribution TMDB's API terms ask
-     for: Settings → About. Android 6 draws a vector's gradient fill only from 7 (drawable-v24): below it,
-     drawable/tmdb.xml, the same logo in the gradient's middle colour. -->
+     for: Settings → About. Android 6 draws a vector's gradient fill only from 7 (drawable-anydpi-v24): below it,
+     this, the same logo in the gradient's middle colour; Android 4 has no vectors: drawable-xxxhdpi/tmdb.png. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedResources"
     android:width="108dp" android:height="14dp" android:viewportWidth="273.42" android:viewportHeight="35.52">

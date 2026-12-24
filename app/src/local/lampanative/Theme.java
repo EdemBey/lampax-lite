@@ -126,10 +126,10 @@ final class Theme {
                 Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
                 p.setColor(focusAlpha == 0 ? 0x99000000 : focusAlpha << 24);
                 p.setMaskFilter(new BlurMaskFilter(pad, BlurMaskFilter.Blur.NORMAL));
-                c.drawRoundRect(inset, inset + dy, w - inset, h - inset + dy, radius, radius, p);
+                Ui.round(c, inset, inset + dy, w - inset, h - inset + dy, radius, radius, p);
                 p.setMaskFilter(null);
                 p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR)); // the picture covers this
-                c.drawRoundRect(inset, inset, w - inset, h - inset, radius, radius, p);
+                Ui.round(c, inset, inset, w - inset, h - inset, radius, radius, p);
                 return sprite;
             } catch (OutOfMemoryError e) {
                 return null; // no shadow, the card still draws

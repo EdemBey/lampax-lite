@@ -31,8 +31,9 @@ final class Lang {
     }
 
     // dates in the interface language (Lampa's month_N / month_N_e strings)
+    @SuppressWarnings("deprecation") // the constructor: Locale.Builder and forLanguageTag are API 21, Locale.of 36
     static java.util.Locale locale() {
-        return ru() ? java.util.Locale.forLanguageTag("ru") : java.util.Locale.ENGLISH;
+        return ru() ? new java.util.Locale("ru") : java.util.Locale.ENGLISH;
     }
 
     static String title(String c) {
@@ -216,6 +217,7 @@ final class Lang {
         "Indonesian", "Индонезийский", // lampa filter_lang_id
         "Information", "Информация", // lampa menu_about
         "Install DDD Player Plus", "Установить DDD Player Plus", // the owner's text
+        "Install VLC", "Установить VLC", // app
         "Interesting", "Смотрибельно", // lampa reactions_think
         "Interface", "Интерфейс", // lampa settings_main_interface
         "Irish", "Ирландский", // lampa filter_lang_ga
@@ -637,6 +639,7 @@ final class Lang {
         "Couldn't save the sign-in: ", "Не удалось сохранить вход: ", // app
         "Not ready yet.", "Ещё не готово.", // app
         "TorBox refused the key.", "TorBox не принял ключ.", // app
+        "To watch, install a video player, for example VLC.", "Чтобы смотреть, установите видеоплеер, например VLC.", // app
         "TorBox didn't answer.", "TorBox не отвечает.", // app
         "Torrentio unavailable.", "Torrentio недоступен.", // app
         "TorBox unavailable.", "TorBox недоступен.", // app

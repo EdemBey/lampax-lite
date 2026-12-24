@@ -174,12 +174,12 @@ final class GarlandView extends View {
             p.setShader(null);
         }
         p.setColor(color);
-        c.drawOval(cx - size * 0.9f, cy - size * 1.18f, cx + size * 0.9f, cy + size * 1.18f, p);
+        Ui.oval(c, cx - size * 0.9f, cy - size * 1.18f, cx + size * 0.9f, cy + size * 1.18f, p);
         p.setColor(0x33ffffff);
         c.save();
         c.rotate(-0.2f * 57.29578f, cx - size * 0.18f, cy - size * 0.15f);
         float gx = cx - size * 0.18f, gy = cy - size * 0.15f;
-        c.drawOval(gx - size * 0.2f, gy - size * 0.32f, gx + size * 0.2f, gy + size * 0.32f, p);
+        Ui.oval(c, gx - size * 0.2f, gy - size * 0.32f, gx + size * 0.2f, gy + size * 0.32f, p);
         c.restore();
         return b;
     }

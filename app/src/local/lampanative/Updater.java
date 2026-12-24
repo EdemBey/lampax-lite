@@ -242,6 +242,7 @@ final class Updater extends Main.Part {
     static String fetch(Context m, Update.Release r, Own o, java.util.function.BooleanSupplier gone) {
         if (!FETCHING.compareAndSet(false, true)) return Lang.t("Already downloading.");
         File apk = apk(m);
+        boolean kept = false;
         try {
             if (!Net.download(r.url(), apk, r.size(), Update::github).equals(r.sha256())) {
                 return Lang.t("The download doesn't match GitHub's checksum, so it wasn't installed.");
@@ -254,19 +255,27 @@ final class Updater extends Main.Part {
             if (why != null) return why;
             if (gone.getAsBoolean()) return null;
             commit(m, apk, r.size(), p.packageName);
+            kept = Build.VERSION.SDK_INT < 21; // the installer still reads it; the next check() deletes it
             return null;
         } catch (IOException e) {
             Log.w(TAG, "update", e);
             return Lang.t("Couldn't download the update. Try again later.");
         } finally {
             //noinspection ResultOfMethodCallIgnored: gone or never there
-            apk.delete();
+            if (!kept) apk.delete();
             FETCHING.set(false);
         }
     }
 
     // The APK copied into an install session; Android answers Status below.
+    @android.annotation.SuppressLint("SetWorldReadable") // Android 4.4's installer is another app; the file is a public APK
     private static void commit(Context m, File apk, long size, String pkg) throws IOException {
+        if (Build.VERSION.SDK_INT < 21) { // no install sessions: Android's installer reads the file itself, and asks
+            if (!apk.setReadable(true, false)) throw new IOException("can't open the APK to the installer");
+            m.startActivity(new Intent(Intent.ACTION_VIEW).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .setDataAndType(Uri.fromFile(apk), "application/vnd.android.package-archive"));
+            return;
+        }
         PackageInstaller installer = m.getPackageManager().getPackageInstaller();
         // one left unanswered (Home pressed on Android's question, the process ended) keeps its copy of the APK for days
         for (PackageInstaller.SessionInfo left : installer.getMySessions()) installer.abandonSession(left.getSessionId());

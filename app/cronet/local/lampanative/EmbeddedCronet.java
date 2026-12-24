@@ -14,7 +14,7 @@ import org.chromium.net.UrlRequest;
 import org.chromium.net.UrlResponseInfo;
 
 /**
- * The Cronet the "cronet" APK carries (cronet-embedded 119, tools/cronet.sh), for Android 9 to 13, whose platform has
+ * The Cronet the "cronet" APK carries (cronet-embedded 119, or 113 in the KitKat APK: tools/cronet.sh), for Android 4.4 to 13, whose platform has
  * no HttpEngine: ChromeNet.Platform's twin on org.chromium.net. Built only into that APK (app/build.sh CRONET=1), and
  * found by ChromeNet by name.
  */

@@ -4,7 +4,10 @@ import android.os.Build;
 import android.util.Base64;
 import android.util.Log;
 import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
+import java.security.Provider;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.util.Collections;
@@ -19,7 +22,10 @@ import okhttp3.internal.tls.OkHostnameVerifier;
 
 // Android 6 and 7.0 (the legacy APK) trust no Let's Encrypt certificate since its old cross-sign expired: ISRG Root X1
 // came with Android 7.1.1. Every HttpsURLConnection gets the system's roots plus this one there, and so do Cronet
-// (EmbeddedCronet) and okhttp (Alloha's player socket, through okhttp()); newer Androids are left alone. The certificate is public (SHA-256 96:BC:EC:06:26:49:76:F3:74:60:77:9A:CF:28:C5:A7:CF:E8:A3:C0:AA:E1:1A:8F:FC:EE:05:C0:BD:DF:08:C6).
+// (EmbeddedCronet) and okhttp (Alloha's player socket, through okhttp()); newer Androids are left alone. The certificate is public (SHA-256
+// 96:BC:EC:06:26:49:76:F3:74:60:77:9A:CF:28:C5:A7:CF:E8:A3:C0:AA:E1:1A:8F:FC:EE:05:C0:BD:DF:08:C6).
+// Android 4.4 also needs a newer TLS: its own has 1.2 off and no AES-GCM, so the KitKat APK carries Conscrypt and
+// today's roots.
 final class LegacyTls {
     private static final String ISRG_ROOT_X1 =
         "MIIFazCCA1OgAwIBAgIRAIIQz7DSQONZRGPgu2OCiwAwDQYJKoZIhvcNAQELBQAwTzELMAkGA1UEBhMCVVMxKTAnBgNVBAoTIElu"
@@ -97,17 +103,27 @@ final class LegacyTls {
     static synchronized void install() {
         if (Build.VERSION.SDK_INT >= 25 || factory != null) return;
         try {
-            KeyStore system = KeyStore.getInstance("AndroidCAStore");
-            system.load(null);
             KeyStore roots = KeyStore.getInstance(KeyStore.getDefaultType());
             roots.load(null);
-            for (String a : Collections.list(system.aliases())) roots.setCertificateEntry(a, system.getCertificate(a));
-            roots.setCertificateEntry("isrg-root-x1", CertificateFactory.getInstance("X.509")
-                .generateCertificate(new ByteArrayInputStream(missingRoot())));
+            CertificateFactory f = CertificateFactory.getInstance("X.509");
+            InputStream own = LegacyTls.class.getResourceAsStream("/cacert.pem"); // the KitKat APK's (tools/conscrypt.sh)
+            if (own != null) { // in place of the system's: those on Android 4.4 are of 2013
+                String[] pem = new String(Body.read(own, -1), StandardCharsets.US_ASCII).split("-----BEGIN CERTIFICATE-----");
+                for (int i = 1; i < pem.length; i++) {
+                    byte[] der = Base64.decode(pem[i].substring(0, pem[i].indexOf("-----END")), Base64.DEFAULT);
+                    roots.setCertificateEntry("ca" + i, f.generateCertificate(new ByteArrayInputStream(der)));
+                }
+            } else {
+                KeyStore system = KeyStore.getInstance("AndroidCAStore");
+                system.load(null);
+                for (String a : Collections.list(system.aliases())) roots.setCertificateEntry(a, system.getCertificate(a));
+                roots.setCertificateEntry("isrg-root-x1", f.generateCertificate(new ByteArrayInputStream(missingRoot())));
+            }
             TrustManagerFactory tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
             tmf.init(roots);
             X509TrustManager t = (X509TrustManager) tmf.getTrustManagers()[0];
-            SSLContext tls = SSLContext.getInstance("TLS");
+            SSLContext tls = Build.VERSION.SDK_INT >= 21 ? SSLContext.getInstance("TLS")
+                : SSLContext.getInstance("TLS", (Provider) Class.forName("org.conscrypt.Conscrypt").getMethod("newProvider").invoke(null));
             tls.init(null, new TrustManager[] {t}, null);
             trust = t;
             factory = tls.getSocketFactory();

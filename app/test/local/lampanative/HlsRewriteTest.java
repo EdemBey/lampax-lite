@@ -46,6 +46,19 @@ class HlsRewriteTest {
         assert mapped.equals(HlsRewrite.rewrite(pl.replace("seg", "https://cdn/v/seg"), "k")) : mapped;
     }
 
+    void testRelayTakesEveryAbsoluteAddress() {
+        String base = "http://127.0.0.1:9", url = "https://cdn.tv/a/b.m3u8?t=1";
+        assert HlsRewrite.relay(url, base).equals(base + "/v/cdn.tv/a/b.m3u8?t=1");
+        assert HlsRewrite.behind("/v/cdn.tv/a/b.m3u8?t=1").equals(url);
+        assert HlsRewrite.relay("http://cdn.tv/a", base).equals("http://cdn.tv/a") && HlsRewrite.relay("magnet:?x", base).equals("magnet:?x");
+        String out = new String(HlsRewrite.relayed("#EXTM3U\r\n#EXT-X-KEY:METHOD=AES-128,URI=\"/k.bin\"\n#EXTINF:6,\ns1.ts\n/s2.ts\n"
+            + "//x.tv/s3.ts\nhttps://y.tv/s4.ts", url, base, false), StandardCharsets.UTF_8);
+        assert out.equals("#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"" + base + "/v/cdn.tv/k.bin\"\n#EXTINF:6,\ns1.ts\n" + base
+            + "/v/cdn.tv/s2.ts\n" + base + "/v/x.tv/s3.ts\n" + base + "/v/y.tv/s4.ts\n") : out;
+        String mpd = new String(HlsRewrite.relayed("<MPD xmlns=\"urn:mpeg\"><BaseURL>https://y.tv/v/</BaseURL>", url, base, true), StandardCharsets.UTF_8);
+        assert mpd.equals("<MPD xmlns=\"urn:mpeg\"><BaseURL>" + base + "/v/y.tv/v/</BaseURL>") : mpd;
+    }
+
     void testKeyUriGetsNoPositionAndTagsStay() {
         String out = HlsRewrite.rewrite("#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"k.bin\"\n#EXTINF:6.006,\ns.ts\n", "a b");
         assert out.contains("URI=\"/seg?u=k.bin&k=a%20b\"") : out;

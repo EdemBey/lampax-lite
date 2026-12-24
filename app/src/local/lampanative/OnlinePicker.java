@@ -106,9 +106,8 @@ final class OnlinePicker extends Main.Part {
         infoPanel(f, c, pics); // LampaX Lite: built (its fields are filled), not shown: the list takes the phone's width
         LinearLayout right = Ui.trapped(m); // Left and Right never leave it
         right.setOrientation(LinearLayout.VERTICAL);
-        right.setPadding(m.dp(16), 0, m.dp(16), 0);
-        LinearLayout controls = new LinearLayout(m);
-        controls.setGravity(Gravity.CENTER_VERTICAL);
+        right.setPadding(m.side, 0, m.side, 0);
+        LinearLayout controls = m.ux.buttonFlow(); // LampaX Lite: the pills wrap
         TextView[] chip = new TextView[1];
         // Lampa's first pill, the magnifier and the query: OK types a title (filter.onSearch)
         View query = pill("", f.name(), View.generateViewId(), chip, v -> askQuery());
@@ -116,16 +115,17 @@ final class OnlinePicker extends Main.Part {
         LinearLayout q = (LinearLayout) query;
         q.removeViewAt(0);
         q.addView(new Magnifier(m), 0, new LinearLayout.LayoutParams(m.dp(20), m.dp(20)));
-        controls.addView(query);
+        LinearLayout.LayoutParams own = new LinearLayout.LayoutParams(-2, -2);
+        own.setMarginEnd(m.dp(8));
+        controls.addView(query, own);
         firstPill = pill("Balancer", label(p), pillId, chip, v -> balancerSheet());
         balancerChip = chip[0];
         LinearLayout.LayoutParams first = new LinearLayout.LayoutParams(-2, -2);
-        first.setMarginStart(m.dp(EM));
+        first.setMarginEnd(m.dp(8));
         controls.addView(firstPill, first);
         View filter = pill("Filter", OnlineList.summary("", quality), filterId, chip, v -> filterSheet());
         filterChip = chip[0];
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-2, -2);
-        gap.setMarginStart(m.dp(EM));
         controls.addView(filter, gap);
         right.addView(controls, new LinearLayout.LayoutParams(-1, -2));
         ScrollView sv = new ScrollView(m);
@@ -135,7 +135,7 @@ final class OnlinePicker extends Main.Part {
         rows = new LinearLayout(m);
         rows.setOrientation(LinearLayout.VERTICAL);
         rows.setClipToPadding(false); // the focused card draws into the padding
-        rows.setPadding(m.dp(EM), m.dp(EM * 1.5f), m.dp(EM), m.dp(36)); // room for the focused card's widening
+        rows.setPadding(0, m.dp(EM * 1.5f), 0, m.dp(36));
         sv.addView(rows);
         LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(-1, 0, 1);
         right.addView(sv, under);
@@ -192,17 +192,17 @@ final class OnlinePicker extends Main.Part {
         LinearLayout b = new LinearLayout(m);
         b.setId(id);
         b.setGravity(Gravity.CENTER_VERTICAL);
-        b.setPadding(m.dp(EM * 1.4f), 0, m.dp(EM * 1.2f), 0);
-        b.setMinimumHeight(m.dp(40));
-        b.setBackground(m.ux.glass(m.pill, 0x1affffff, Theme.edge()));
+        b.setPadding(m.dp(16), 0, m.dp(16), 0); // LampaX Lite: the 48 dp surface pill of the other screens
+        b.setMinimumHeight(m.dp(48));
+        b.setBackground(m.ux.glass(0, Theme.panel(), 0));
         b.setFocusable(true);
         b.setOnClickListener(act);
         ColorStateList ink = new ColorStateList(new int[][] {Main.FOCUSED, {}}, new int[] {0xff111111, 0xffffffff});
-        TextView t = m.ux.text(label, 15, 0xffffffff);
+        TextView t = m.ux.text(label, 16, 0xffffffff);
         t.setTextColor(ink);
         t.setDuplicateParentStateEnabled(true);
         b.addView(t);
-        TextView chip = m.ux.text(value, 11, 0xffffffff);
+        TextView chip = m.ux.text(value, 13, 0xffffffff);
         chip.setTextColor(ink);
         chip.setBackground(outline(0x59808080, 0, 0, 3.4f));
         chip.setPadding(m.dp(5), m.dp(2), m.dp(5), m.dp(2));
@@ -581,11 +581,11 @@ final class OnlinePicker extends Main.Part {
         protected void onDraw(Canvas cv) {
             float s = getWidth() / 128f, t = (getHeight() - 112 * s) / 2;
             paint.setColor(0xffffffff);
-            cv.drawRoundRect(0, t + 20 * s, 128 * s, t + 112 * s, 13 * s, 13 * s, paint);
+            Ui.round(cv, 0, t + 20 * s, 128 * s, t + 112 * s, 13 * s, 13 * s, paint);
             paint.setColor(0x3bffffff);
-            cv.drawRoundRect(30 * s, t, 98 * s, t + 26 * s, 8 * s, 8 * s, paint);
+            Ui.round(cv, 30 * s, t, 98 * s, t + 26 * s, 8 * s, 8 * s, paint);
             paint.setColor(0x82ffffff);
-            cv.drawRoundRect(11 * s, t + 8 * s, 117 * s, t + 84 * s, 13 * s, 13 * s, paint);
+            Ui.round(cv, 11 * s, t + 8 * s, 117 * s, t + 84 * s, 13 * s, 13 * s, paint);
         }
     }
 
@@ -739,78 +739,22 @@ final class OnlinePicker extends Main.Part {
         });
     }
 
-    // .selectbox: a dark sheet on the right (35 % of the width, the page behind it at 55 % black), its title 2.2 em, items
-    // of a title and a gray value, the current one marked, the focused one a white pill. A pick closes it (focus goes back
-    // to the pill) and then runs.
+    // LampaX Lite: the app's own sheet: items of a title and a value, the current one marked. A pick closes it (focus
+    // goes back to the pill) and then runs.
     void sheet(String title, List<String[]> items, int checked, IntConsumer pick) {
-        int screenW = m.getResources().getDisplayMetrics().widthPixels;
-        FrameLayout scrim = new FrameLayout(m);
-        scrim.setBackgroundColor(Theme.bg()); // LampaX Lite: a screen of its own
-        LinearLayout panel = Ui.trapped(m);
-        panel.setOrientation(LinearLayout.VERTICAL);
-
-        TextView head = m.ux.text(title, 25, 0xffffffff);
-        head.setTypeface(Typeface.DEFAULT_BOLD);
-        head.setPadding(m.dp(16), m.dp(24), m.dp(16), m.dp(16));
-        panel.addView(head);
-        ScrollView sv = new ScrollView(m);
-        sv.setSmoothScrollingEnabled(false);
-        sv.setVerticalScrollBarEnabled(false);
-        LinearLayout list = new LinearLayout(m);
-        list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding(0, 0, 0, m.dp(36));
-        sv.addView(list);
-        panel.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        Runnable back = subBack;
+        LinearLayout list = m.ux.sheet(title, null, null);
+        m.overlayBack = back;
         View[] views = new View[items.size()];
-        for (int i = 0; i < items.size(); i++) {
+        for (int i = 0; i < views.length; i++) {
             int at = i;
-            views[i] = sheetItem(items.get(i)[0], items.get(i)[1], i == checked, v -> {
+            views[i] = m.ux.sheetRow(items.get(i)[0], items.get(i)[1], Ui.check(i == checked), v -> {
                 m.closeOverlay();
                 pick.accept(at);
             });
             list.addView(views[i]);
         }
-        scrim.addView(panel, new FrameLayout.LayoutParams(-1, -1)); // LampaX Lite: a screen of its own
-        Runnable back = subBack;
-        m.showOverlay(scrim, new FrameLayout.LayoutParams(-1, -1), null);
-        m.overlayBack = back;
         views[Math.max(0, checked)].requestFocus();
-    }
-
-    private View sheetItem(String title, String value, boolean checked, View.OnClickListener act) {
-        LinearLayout it = new LinearLayout(m);
-        it.setGravity(Gravity.CENTER_VERTICAL);
-        it.setFocusable(true);
-        StateListDrawable bg = new StateListDrawable();
-        bg.addState(Main.FOCUSED, outline(0xffffffff, 0, 0, EM));
-        it.setBackground(bg);
-        it.setPadding(m.dp(EM * 1.5f), m.dp(EM * 1.4f), m.dp(EM * 1.5f), m.dp(EM * 1.4f));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.setMargins(m.dp(EM), 0, m.dp(EM), m.dp(3.4f));
-        it.setLayoutParams(lp);
-        it.setOnClickListener(act);
-        LinearLayout words = new LinearLayout(m);
-        words.setOrientation(LinearLayout.VERTICAL);
-        words.setDuplicateParentStateEnabled(true); // its texts follow the item's focus through it
-        TextView t = m.ux.text(title, 16, 0xffffffff);
-        t.setTextColor(new ColorStateList(new int[][] {Main.FOCUSED, {}}, new int[] {0xff111111, 0xffffffff}));
-        t.setDuplicateParentStateEnabled(true);
-        words.addView(t);
-        if (value != null) {
-            TextView v = m.ux.text(value, 13, 0xffb4b4b4);
-            v.setTextColor(new ColorStateList(new int[][] {Main.FOCUSED, {}}, new int[] {0xff4a4a4a, 0xffb4b4b4}));
-            v.setDuplicateParentStateEnabled(true);
-            v.setPadding(0, m.dp(4), 0, 0);
-            words.addView(v);
-        }
-        it.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
-        if (checked) {
-            TextView ok = m.ux.text("✓", 20, 0xffffffff);
-            ok.setTextColor(new ColorStateList(new int[][] {Main.FOCUSED, {}}, new int[] {0xff111111, 0xffffffff}));
-            ok.setDuplicateParentStateEnabled(true);
-            it.addView(ok);
-        }
-        return it;
     }
 
     // Continue: the balancer's rows again, the voice played last (the first when it is gone), at the saved quality (getDefaultQuality).

@@ -35,7 +35,7 @@ final class MeterView extends View {
     private final Handler ui;
     private final Window window;
     private final boolean gpu; // frame times come from the GPU renderer only
-    private final long hz = Os.sysconf(OsConstants._SC_CLK_TCK);
+    private final long hz = android.os.Build.VERSION.SDK_INT >= 21 ? Os.sysconf(OsConstants._SC_CLK_TCK) : 100; // Linux's usual tick before API 21
     private final float dp;
     private final ActivityManager am;
     private String memory = Lang.t("Measuring…"), work = "";
@@ -59,7 +59,7 @@ final class MeterView extends View {
         this.pool = pool;
         this.ui = ui;
         dp = context.getResources().getDisplayMetrics().density;
-        am = context.getSystemService(ActivityManager.class);
+        am = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
         text.setColor(0xffffffff);
         text.setTextSize(13 * dp);
         line.setStrokeWidth(2 * dp);
@@ -106,7 +106,7 @@ final class MeterView extends View {
             ticks = t;
             cpuAt = at;
             Memory m = null;
-            if (readMemory) {
+            if (readMemory && android.os.Build.VERSION.SDK_INT >= 23) { // getMemoryStat is API 23: older, no memory line
                 Debug.MemoryInfo mi = new Debug.MemoryInfo();
                 Debug.getMemoryInfo(mi); // fresh, without the GPU: Fire OS doesn't let an app read its own
                 if (Meter.stale(at, graphicsAt, 300_000)) { // Android measures it at most every 5 minutes

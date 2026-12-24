@@ -873,7 +873,7 @@ final class Hero extends Main.Part {
                     }
                 }
                 case ICON_CALENDAR -> {
-                    c.drawRoundRect(l + w * 0.16f, t + h * 0.24f, l + w * 0.84f, t + h * 0.86f, m.dp * 2, m.dp * 2, p);
+                    Ui.round(c, l + w * 0.16f, t + h * 0.24f, l + w * 0.84f, t + h * 0.86f, m.dp * 2, m.dp * 2, p);
                     c.drawLine(l + w * 0.16f, t + h * 0.44f, l + w * 0.84f, t + h * 0.44f, p);
                     c.drawLine(l + w * 0.34f, t + h * 0.14f, l + w * 0.34f, t + h * 0.30f, p);
                     c.drawLine(l + w * 0.66f, t + h * 0.14f, l + w * 0.66f, t + h * 0.30f, p);
@@ -895,11 +895,11 @@ final class Hero extends Main.Part {
                     c.drawRect(l + w * 0.26f, t + h * 0.46f, l + w * 0.74f, t + h * 0.84f, p);
                 }
                 case ICON_FILM -> {
-                    c.drawRoundRect(l + w * 0.16f, t + h * 0.20f, l + w * 0.84f, t + h * 0.82f, m.dp * 2, m.dp * 2, p);
+                    Ui.round(c, l + w * 0.16f, t + h * 0.20f, l + w * 0.84f, t + h * 0.82f, m.dp * 2, m.dp * 2, p);
                     c.drawLine(l + w * 0.16f, t + h * 0.42f, l + w * 0.84f, t + h * 0.42f, p);
                 }
                 case ICON_TV -> {
-                    c.drawRoundRect(l + w * 0.14f, t + h * 0.22f, l + w * 0.86f, t + h * 0.74f, m.dp * 2, m.dp * 2, p);
+                    Ui.round(c, l + w * 0.14f, t + h * 0.22f, l + w * 0.86f, t + h * 0.74f, m.dp * 2, m.dp * 2, p);
                     c.drawLine(l + w * 0.34f, t + h * 0.86f, l + w * 0.66f, t + h * 0.86f, p);
                 }
                 case ICON_CARTOON -> {
@@ -920,7 +920,7 @@ final class Hero extends Main.Part {
                 }
                 case ICON_PERSONS -> {
                     c.drawCircle(cx, t + h * 0.34f, w * 0.17f, p);
-                    c.drawArc(l + w * 0.2f, t + h * 0.58f, l + w * 0.8f, t + h * 1.1f, 180, 180, false, p);
+                    Ui.arc(c, l + w * 0.2f, t + h * 0.58f, l + w * 0.8f, t + h * 1.1f, 180, 180, false, p);
                 }
                 case ICON_FILTER -> {
                     path.moveTo(l + w * 0.14f, t + h * 0.22f);
@@ -965,7 +965,7 @@ final class Hero extends Main.Part {
                     c.drawPoint(cx, t + h * 0.3f, p);
                 }
                 case ICON_RUS -> { // rus.js rusSvg: "Ru" in a rounded square
-                    c.drawRoundRect(l + w * 0.11f, t + h * 0.11f, l + w * 0.89f, t + h * 0.89f, m.dp * 2, m.dp * 2, p);
+                    Ui.round(c, l + w * 0.11f, t + h * 0.11f, l + w * 0.89f, t + h * 0.89f, m.dp * 2, m.dp * 2, p);
                     path.moveTo(l + w * 0.25f, t + h * 0.69f);
                     path.lineTo(l + w * 0.25f, t + h * 0.31f);
                     path.lineTo(l + w * 0.37f, t + h * 0.31f);
