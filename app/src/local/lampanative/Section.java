@@ -109,7 +109,22 @@ final class Section extends Main.Part {
             m.hero.cull(near(), column);
         };
         if (android.os.Build.VERSION.SDK_INT >= 23) sv.setOnScrollChangeListener((v, x, y, ox, oy) -> scrolled.run());
-        else sv.getViewTreeObserver().addOnScrollChangedListener(scrolled::run); // the window's: API 23 has the view's own
+        else { // the window's observer (API 23 has the view's own): taken off with the view, or the section stays in memory
+            View page = sv;
+            android.view.ViewTreeObserver.OnScrollChangedListener l = scrolled::run;
+            page.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override
+                public void onViewAttachedToWindow(View v) {
+                    v.getViewTreeObserver().addOnScrollChangedListener(l);
+                }
+
+                @Override
+                public void onViewDetachedFromWindow(View v) {
+                    v.getViewTreeObserver().removeOnScrollChangedListener(l);
+                }
+            });
+            if (page.isAttachedToWindow()) page.getViewTreeObserver().addOnScrollChangedListener(l);
+        }
         pump();
     }
 

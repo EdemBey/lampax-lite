@@ -44,7 +44,8 @@ public class App extends Application {
             File[] old = dir.listFiles();
             if (old != null) for (File f : old) f.delete(); // an earlier APK's
             File part = new File(dir, "part");
-            try (ZipFile in = new ZipFile(apk); ZipOutputStream out = new ZipOutputStream(new FileOutputStream(part))) {
+            try (ZipFile in = new ZipFile(apk); FileOutputStream file = new FileOutputStream(part);
+                    ZipOutputStream out = new ZipOutputStream(file)) {
                 ZipEntry e = in.getEntry("classes2.dex");
                 if (e == null) return; // an APK with one dex: nothing to add
                 out.putNextEntry(new ZipEntry("classes.dex"));
@@ -53,6 +54,8 @@ public class App extends Application {
                     for (int n; (n = s.read(b)) > 0; ) out.write(b, 0, n);
                 }
                 out.closeEntry();
+                out.finish();
+                file.getFD().sync(); // a truncated zip under the final name would fail every start
             }
             if (!part.renameTo(zip)) throw new IOException("can't rename " + part);
         }
