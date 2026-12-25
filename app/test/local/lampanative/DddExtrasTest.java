@@ -21,6 +21,16 @@ class DddExtrasTest {
         assert DddExtras.headers("org.videolan.vlc", h).equals(java.util.Map.of("Referer", "r"));
     }
 
+    void testTmdbIds() {
+        java.util.Map<String, String> film = DddExtras.withIds(java.util.Map.of(), new Timeline.Playing("k", "movie_603", 0, 0, 0));
+        assert film.get(DddExtras.IDS).contains("\"tmdb\":603") && !film.get(DddExtras.IDS).contains("season");
+        java.util.Map<String, String> show = DddExtras.withIds(java.util.Map.of(), new Timeline.Playing("k", "tv_1396", 2, 3, 0,
+            java.util.List.of(new Timeline.Episode(2, 3, "a", "", "u"), new Timeline.Episode(2, 4, "b", "", "v"))));
+        assert show.get(DddExtras.IDS).contains("\"1\":{") && show.get(DddExtras.IDS).contains("\"episode\":4");
+        assert DddExtras.withIds(java.util.Map.of(), new Timeline.Playing("k", "tv_1396", 1, 0, 0)).isEmpty();
+        assert DddExtras.withIds(java.util.Map.of(), new Timeline.Playing("k", "", 0, 0, 0)).isEmpty();
+    }
+
     void testListOfTwoQualities() {
         String j = DddExtras.qualityJson(List.of(t("1080p", "https://a/1"), t("720p", "//a/2")), "https://a/1");
         assert Same.json(j, "[{\"name\":\"1080p\",\"url\":\"https://a/1\"},{\"name\":\"720p\",\"url\":\"https://a/2\"}]") : j;

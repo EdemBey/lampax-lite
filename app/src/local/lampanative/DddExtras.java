@@ -83,6 +83,41 @@ final class DddExtras {
         return u.startsWith("//") ? "https:" + u : u.startsWith("http") ? u : "";
     }
 
+    static final String IDS = "X-DDD-Ids";
+
+    // The headers with each item's TMDB number for DDD's "Find subtitles", by index as DDD gets the items.
+    // card: Timeline.card ("tv_1396", "movie_603"); a series' item with no episode number is left out.
+    // shortcut: the app's numbers, not TMDB's: a renumbered or split season (Film.fromOne, lampaPart) finds no subtitles;
+    // convert them (WatchPlace.tmdb) if that is met.
+    static Map<String, String> withIds(Map<String, String> headers, Timeline.Playing p) {
+        int cut = p.card().lastIndexOf('_');
+        String type = p.card().substring(0, Math.max(cut, 0));
+        if (!type.equals("tv") && !type.equals("movie")) return headers;
+        JSONObject all = new JSONObject();
+        try {
+            int id = Integer.parseInt(p.card().substring(cut + 1));
+            if (id <= 0) return headers;
+            int count = Math.max(1, p.playlist().size());
+            for (int i = 0; i < count; i++) {
+                boolean list = p.playlist().size() > 1;
+                int season = list ? p.playlist().get(i).season() : p.season();
+                int episode = list ? p.playlist().get(i).episode() : p.episode();
+                JSONObject o = new JSONObject().put("tmdb", id).put("type", type);
+                if (type.equals("tv")) {
+                    if (episode <= 0) continue;
+                    o.put("season", season).put("episode", episode);
+                }
+                all.put(String.valueOf(i), o);
+            }
+        } catch (JSONException e) {
+            throw new AssertionError(e); // strings and numbers only
+        }
+        if (all.length() == 0) return headers;
+        Map<String, String> h = new LinkedHashMap<>(headers);
+        h.put(IDS, all.toString());
+        return h;
+    }
+
     // The link's headers with the quality list added (DDD strips it before asking the server).
     static Map<String, String> withQuality(Map<String, String> headers, String json) {
         if (json == null) return headers;

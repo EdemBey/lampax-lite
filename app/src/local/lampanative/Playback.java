@@ -184,7 +184,7 @@ final class Playback extends Main.Part {
                              Map<String, String> headers, List<Online.Track> subs, String thumbnail,
                              List<List<Online.Track>> itemSubs) {
         Consumer<String> start = pkg -> {
-            Map<String, String> own = DddExtras.headers(pkg, headers);
+            Map<String, String> own = DddExtras.headers(pkg, DddExtras.withIds(headers, p));
             PlayProxy.relayHeaders = DddExtras.headers("", headers); // never DDD's own to a CDN
             startPlayer(pkg, PlayProxy.relay(url), title, audio, p.moved(PlayProxy::relay), titles, stills, overviews, skips,
                 own, relayed(subs), thumbnail, itemSubs.stream().map(Playback::relayed).collect(java.util.stream.Collectors.toList()));
