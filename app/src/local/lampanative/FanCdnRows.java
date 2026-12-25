@@ -227,8 +227,9 @@ final class FanCdnRows {
         return has(t, "title") ? str(t, "title") : str(t, "comment");
     }
 
-    // `for (k in object)`: the integer-like keys ascending, then the others as they came (FanSerials' reading of it).
-    private static List<String> keys(JSONObject o) {
+    // `for (k in object)`: the integer-like keys ascending, then the others as JSONObject gives them.
+    // shortcut: Android 4.4's keeps no order, so named keys (voices) come shuffled there; read the text's order if it matters.
+    static List<String> keys(JSONObject o) {
         List<String> all = new ArrayList<>();
         for (Iterator<String> it = o == null ? List.<String>of().iterator() : o.keys(); it.hasNext(); ) all.add(it.next());
         List<String> ints = new ArrayList<>();

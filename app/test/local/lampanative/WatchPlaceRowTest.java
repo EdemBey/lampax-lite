@@ -199,7 +199,7 @@ class WatchPlaceRowTest {
         assert saved.getJSONArray("parts").toString().equals("[24,13,13,13]") && saved.getJSONArray("c").toString().equals("[63]");
         assert saved.getLong("t") > 1 && !saved.has("std") && !saved.has("alloha:2");
         WatchPlaceStore.save(all, card, null, 6);
-        assert new java.util.TreeSet<>(all.getJSONObject("tmdb_80").keySet()).toString().equals("[c, t]");
+        assert new java.util.TreeSet<>(Same.keys(all.getJSONObject("tmdb_80"))).toString().equals("[c, t]");
         // answers given for other sizes than TMDB has now are dropped before the new one is written
         JSONObject old = new JSONObject("{\"tmdb_80\":{\"std\":1,\"t\":1,\"c\":[12,12]}}");
         WatchPlaceStore.save(old, card, Map.of("x:1", 0), 7);
@@ -211,9 +211,9 @@ class WatchPlaceRowTest {
         JSONObject mine = new JSONObject("{\"a\":{\"std\":1,\"t\":5},\"b\":{\"t\":9},\"d\":{\"std\":1}}");
         JSONObject theirs = new JSONObject("{\"a\":{\"parts\":[12,12],\"t\":7},\"b\":{\"std\":1,\"t\":3},\"c\":{\"std\":1,\"t\":1},\"junk\":5}");
         JSONObject m = WatchPlaceStore.merge(mine, theirs);
-        assert m.getJSONObject("a").similar(theirs.getJSONObject("a")) && m.getJSONObject("b").similar(mine.getJSONObject("b"))
-            && m.getJSONObject("c").similar(theirs.getJSONObject("c")) && m.getJSONObject("d").similar(mine.getJSONObject("d")) && m.length() == 4;
-        assert WatchPlaceStore.merge(mine, null).similar(mine);
+        assert Same.json(m.getJSONObject("a"), theirs.getJSONObject("a")) && Same.json(m.getJSONObject("b"), mine.getJSONObject("b"))
+            && Same.json(m.getJSONObject("c"), theirs.getJSONObject("c")) && Same.json(m.getJSONObject("d"), mine.getJSONObject("d")) && m.length() == 4;
+        assert Same.json(WatchPlaceStore.merge(mine, null), mine);
     }
 
     // arm(): one request per id, cached, a failure never throws, the oldest answers go first

@@ -85,7 +85,7 @@ class LocalMineTest {
         post(m, "/mine/viewed/tv/1399", "", null, 9);
         LocalMine back = LocalMine.parse(m.json());
         assert back.points().equals(m.points());
-        assert back.json().equals(m.json());
+        assert Same.json(back.json(), m.json());
         assert LocalMine.parse("not json").points().isEmpty();
     }
 
@@ -441,7 +441,7 @@ class LocalMineTest {
         JSONObject fo = new JSONObject(f.json());
         JSONArray fh = fo.getJSONArray("history");
         assert fh.length() == 2 && fh.getJSONArray(0).getLong(0) == 9000 && fh.getJSONArray(1).getLong(0) == 5000 : fh;
-        assert fo.getJSONArray("book").length() == 1 && fo.getJSONArray("wath").length() == 1 && fo.getJSONArray("like").isEmpty() : fo;
+        assert fo.getJSONArray("book").length() == 1 && fo.getJSONArray("wath").length() == 1 && fo.getJSONArray("like").length() == 0 : fo;
         assert fo.getJSONObject("marks").getString("tv_1").equals("viewed") && fo.getJSONObject("marks").getString("movie_2").equals("viewed") : fo;
         assert f.takeChanged();
         f.fold(new LocalMine.Cloud(List.of(new LocalMine.Entry(9000, fb)), List.of(), List.of(), List.of(), List.of(), Map.of()));
@@ -467,7 +467,7 @@ class LocalMineTest {
         assert kb.length() == 3 && kb.getJSONArray(0).getString(0).equals("Bookmarks") && kb.getJSONArray(1).getString(0).equals("Like")
             && kb.getJSONArray(2).getJSONArray(1).getJSONArray(0).getInt(0) == 2 : kb;
         k.handle(true, "/mine/unlike/tv/1", "", new byte[0], null, 4000);
-        assert get(k, "/mine", "").getJSONObject("books").getJSONArray("like").isEmpty();
+        assert get(k, "/mine", "").getJSONObject("books").getJSONArray("like").length() == 0;
         assert new JSONObject(k.json()).getJSONArray("wath").length() == 1;
         assert gh.length() == 2 && gh.getJSONArray(0).getLong(0) == 9000 && gh.getJSONArray(1).getLong(0) == 8000 : gh;
 

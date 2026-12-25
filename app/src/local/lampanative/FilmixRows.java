@@ -162,7 +162,7 @@ final class FilmixRows {
     // JS for..in over an object or an array: the keys in order.
     private static List<String> keys(Object o) {
         List<String> out = new ArrayList<>();
-        if (o instanceof JSONObject j) for (Iterator<String> it = j.keys(); it.hasNext();) out.add(it.next());
+        if (o instanceof JSONObject j) return FanCdnRows.keys(j); // Android 4.4's JSONObject keeps no order: season 2 came first
         else if (o instanceof JSONArray a) for (int i = 0; i < a.length(); i++) out.add(String.valueOf(i));
         return out;
     }

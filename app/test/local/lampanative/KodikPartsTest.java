@@ -60,10 +60,10 @@ class KodikPartsTest {
             b.append(i.getLong("shikimori_id")).append('/').append(i.getJSONObject("translation").getInt("id")).append(':');
             JSONObject s = i.getJSONObject("seasons");
             Map<Integer, String> sorted = new TreeMap<>();
-            for (String k : s.keySet()) {
+            for (String k : Same.keys(s)) {
                 JSONObject e = s.getJSONObject(k).getJSONObject("episodes");
                 Map<Integer, String> links = new TreeMap<>();
-                for (String ek : e.keySet()) links.put(Integer.parseInt(ek), e.getString(ek));
+                for (String ek : Same.keys(e)) links.put(Integer.parseInt(ek), e.getString(ek));
                 sorted.put(Integer.parseInt(k), k + links.values());
             }
             b.append(sorted.values()).append(' ');

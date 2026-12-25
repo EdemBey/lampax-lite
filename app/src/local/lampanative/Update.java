@@ -164,7 +164,7 @@ final class Update {
     static String notes(String body) {
         StringBuilder out = new StringBuilder();
         boolean in = false;
-        for (String line : body.split("\\R")) {
+        for (String line : body.split("\r\n|\r|\n")) {
             if (line.startsWith("## ")) {
                 in = line.strip().equals("## New");
                 continue;

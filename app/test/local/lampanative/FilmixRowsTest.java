@@ -131,6 +131,12 @@ class FilmixRowsTest {
         assert FilmixRows.qualities(FilmixRows.rows(post, 720, 1, 1, "x").get(0)).size() == 2;
     }
 
+    void testFirstSeasonIsTheLowestNumber() {
+        JSONObject post = new JSONObject("{\"player_links\":{\"playlist\":{\"11\":{\"V\":{\"1\":{\"link\":\"//c.example/s/HASH/s11e01_%s.mp4\",\"qualities\":[720]}}},"
+            + "\"2\":{\"V\":{\"1\":{\"link\":\"//c.example/s/HASH/s02e01_%s.mp4\",\"qualities\":[720]}}}}}}");
+        assert FilmixRows.link(FilmixRows.rows(post, 720, 0, 0, "x").get(0)).contains("s02e01_720");
+    }
+
     void testIdsThatAreNoNumbers() {
         List<Online.Row> r = FilmixRows.rows(new JSONObject(ODD), 1080, 2, 5, "x");
         assert r.size() == 1 && r.get(0).url().startsWith("https://cdn.example/") && r.get(0).quality().equals("720p");

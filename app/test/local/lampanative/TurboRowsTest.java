@@ -20,7 +20,7 @@ class TurboRowsTest {
             + b64.substring(50, 90) + marker('r') + b64.substring(90);
         String html = "<script>new Player(\"H2wqmz4r3rISXWjHIMxh9cH89lMKhZJJBemTlYNNruYYezRhPCl3UceA9oDXGZAjxfZXFJKd5"
             + spliced + "\");</script>";
-        assert TurboRows.decode(html).similar(new JSONObject(cfg));
+        assert Same.json(TurboRows.decode(html), new JSONObject(cfg));
     }
 
     void testDecodeWithoutPlaylist() {

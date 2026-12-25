@@ -87,7 +87,7 @@ class LangTest {
 
     private static java.util.Set<String> places(String s) {
         java.util.Set<String> out = new java.util.TreeSet<>();
-        var m = java.util.regex.Pattern.compile("\\{\\w+}").matcher(s);
+        var m = java.util.regex.Pattern.compile("\\{\\w+\\}").matcher(s);
         while (m.find()) out.add(m.group());
         return out;
     }

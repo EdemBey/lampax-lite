@@ -84,8 +84,8 @@ class CollapsRowsTest {
         JSONObject j = CollapsRows.player(SERIES);
         List<Online.Row> r = CollapsRows.rows(j, 1, 1, "Show", false);
         assert r.size() == 2 && r.get(0).voice().equals("Дубляж") && r.get(1).voice().equals("Eng") : r;
-        assert r.get(0).audio().equals("{\"names\":[\"Eng\",\"delete\",\"Дубляж\",\"Дубляж\"],\"pick\":2}") : r.get(0).audio();
-        assert r.get(1).audio().endsWith("\"pick\":0}") && r.get(0).url().equals(r.get(1).url());
+        assert Same.json(r.get(0).audio(), "{\"names\":[\"Eng\",\"delete\",\"Дубляж\",\"Дубляж\"],\"pick\":2}") : r.get(0).audio();
+        assert new org.json.JSONObject(r.get(1).audio()).getInt("pick") == 0 && r.get(0).url().equals(r.get(1).url());
         assert CollapsRows.rows(j, 1, 2, "Show", false).size() == 1 && CollapsRows.rows(j, 1, 2, "Show", false).get(0).voice().isEmpty();
         assert CollapsRows.rows(CollapsRows.player(FILM), 0, 0, "x", false).get(0).audio().isEmpty();
     }

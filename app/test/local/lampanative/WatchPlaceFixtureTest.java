@@ -57,7 +57,7 @@ class WatchPlaceFixtureTest {
         Map<String, Arm> out = new HashMap<>();
         JSONObject arm = s == null ? null : s.optJSONObject("arm");
         long t = System.currentTimeMillis();
-        for (String mal : arm == null ? new ArrayList<String>() : new ArrayList<>(arm.keySet())) {
+        for (String mal : arm == null ? new ArrayList<String>() : Same.keys(arm)) {
             Object a = arm.get(mal);
             out.put("m" + mal, "fail".equals(a) ? new Arm(t, 0, 0, true, false) : "none".equals(a) ? new Arm(t, 0, 0, true, true)
                 : new Arm(t, ((JSONArray) a).getInt(0), ((JSONArray) a).getInt(1), false, false));
@@ -69,11 +69,11 @@ class WatchPlaceFixtureTest {
     static WatchCard cardOf(JSONObject c, JSONObject store) {
         JSONObject counts = c.optJSONObject("counts");
         List<TmdbSeason> seasons = new ArrayList<>();
-        for (String k : counts == null ? new ArrayList<String>() : new ArrayList<>(counts.keySet())) seasons.add(new TmdbSeason(Integer.parseInt(k), counts.getInt(k)));
+        for (String k : counts == null ? new ArrayList<String>() : Same.keys(counts)) seasons.add(new TmdbSeason(Integer.parseInt(k), counts.getInt(k)));
         Map<Integer, Integer> split = null;
         if (store != null && store.optJSONObject("split") != null) {
             split = new java.util.TreeMap<>();
-            for (String k : store.getJSONObject("split").keySet()) split.put(Integer.parseInt(k), store.getJSONObject("split").getInt(k));
+            for (String k : Same.keys(store.getJSONObject("split"))) split.put(Integer.parseInt(k), store.getJSONObject("split").getInt(k));
         }
         boolean movie = c.optBoolean("movie");
         return new WatchCard("tmdb_" + c.getInt("id"), c.getInt("id"), c.getString("title"), !movie, movie ? 0 : seasons.size(), movie ? List.of() : seasons, split);
@@ -244,10 +244,10 @@ class WatchPlaceFixtureTest {
                 got.put(l.label(), fold(nums, outs));
             }
             JSONObject expect = c.getJSONObject("expect");
-            assert expect.length() == got.size() : c.getString("name") + ": lists " + got.keySet() + " vs " + expect.keySet();
+            assert expect.length() == got.size() : c.getString("name") + ": lists " + got.keySet() + " vs " + Same.keys(expect);
             for (Map.Entry<String, List<String>> e : got.entrySet()) {
-                List<Object> want = expect.getJSONArray(e.getKey()).toList();
-                assert want.equals(new ArrayList<Object>(e.getValue())) : c.getString("name") + " / " + e.getKey() + ": " + e.getValue() + " vs " + want + " (" + id + ")";
+                org.json.JSONArray want = expect.getJSONArray(e.getKey());
+                assert Same.json(want, new org.json.JSONArray(new ArrayList<Object>(e.getValue()))) : c.getString("name") + " / " + e.getKey() + ": " + e.getValue() + " vs " + want + " (" + id + ")";
             }
         }
     }

@@ -23,13 +23,12 @@ class DddExtrasTest {
 
     void testListOfTwoQualities() {
         String j = DddExtras.qualityJson(List.of(t("1080p", "https://a/1"), t("720p", "//a/2")), "https://a/1");
-        String plain = j.replace("\\/", "/"); // Android's org.json escapes slashes, the host's doesn't
-        assert plain.equals("[{\"name\":\"1080p\",\"url\":\"https://a/1\"},{\"name\":\"720p\",\"url\":\"https://a/2\"}]") : j;
+        assert Same.json(j, "[{\"name\":\"1080p\",\"url\":\"https://a/1\"},{\"name\":\"720p\",\"url\":\"https://a/2\"}]") : j;
     }
 
     void testAutoWhenThePlayedLinkIsNotListed() {
         String j = DddExtras.qualityJson(List.of(t("1080p", "https://a/1"), t("720p", "https://a/2")), "https://a/m");
-        assert j.startsWith("[{\"name\":\"Auto\"") : j;
+        assert new org.json.JSONArray(j).getJSONObject(0).getString("name").equals("Auto") : j;
     }
 
     void testOneOrNoneIsNoMenu() {
@@ -50,10 +49,10 @@ class DddExtrasTest {
         Map<String, String> h = DddExtras.headers(Map.of("Referer", "r"), items, 1, "/voiceovers");
         assert h.get("Referer").equals("r") && h.get("X-DDD-Voiceover-Path").equals("/voiceovers");
         assert h.get("X-DDD-Quality").contains("https:") && h.get("X-DDD-Quality").contains("a\\/2") || h.get("X-DDD-Quality").contains("a/2") : h;
-        assert h.get("X-DDD-Item-Keys").replace("\\/", "/").equals("{\"0\":\"k0\",\"1\":\"k1\"}") : h;
+        assert Same.json(h.get("X-DDD-Item-Keys"), "{\"0\":\"k0\",\"1\":\"k1\"}") : h;
         assert h.get("X-DDD-Positions").equals("{\"1\":734000}") : h;
-        assert h.get("X-DDD-Segments").replace("\\/", "/").equals("{\"1\":{\"url\":\"https://s\"}}") : h;
-        assert h.get("X-DDD-Quality-Sources").startsWith("{\"0\":[") && h.get("X-DDD-Quality-Sources").contains("\"1\":[")
+        assert Same.json(h.get("X-DDD-Segments"), "{\"1\":{\"url\":\"https://s\"}}") : h;
+        assert h.get("X-DDD-Quality-Sources").contains("\"0\":[") && h.get("X-DDD-Quality-Sources").contains("\"1\":[")
             && !h.get("X-DDD-Quality-Sources").contains("\"2\"") : h;
     }
 
@@ -70,11 +69,11 @@ class DddExtrasTest {
             new DddExtras.Item("https://a/2", List.of(), 0, "", "", ""),
             new DddExtras.Item("https://a/3", List.of(), 0, "", "", "not json"));
         Map<String, String> h = DddExtras.headers(Map.of(), items, 0, "");
-        assert h.get("X-DDD-Audio").equals("{\"0\":{\"names\":[\"A\",\"B\"],\"pick\":1}}") : h;
+        assert Same.json(h.get("X-DDD-Audio"), "{\"0\":{\"names\":[\"A\",\"B\"],\"pick\":1}}") : h;
         assert !DddExtras.headers(Map.of(), items.subList(1, 3), 0, "").containsKey("X-DDD-Audio");
         // Header values must be ASCII: DDD's okhttp refuses "Рус." and the stream fails to open.
         Map<String, String> ru = DddExtras.headers(Map.of(), List.of(
             new DddExtras.Item("https://a/1", List.of(), 0, "", "", "{\"names\":[\"Рус.\"],\"pick\":0}")), 0, "");
-        assert ru.get("X-DDD-Audio").equals("{\"0\":{\"names\":[\"\\u0420\\u0443\\u0441.\"],\"pick\":0}}") : ru;
+        assert Same.json(ru.get("X-DDD-Audio"), "{\"0\":{\"names\":[\"Рус.\"],\"pick\":0}}") && ru.get("X-DDD-Audio").contains("[\"\\u0420\\u0443\\u0441.\"]") : ru;
     }
 }

@@ -31,7 +31,7 @@ class OnlineSkipsTest {
         JSONArray u = o.getJSONArray("url");
         assert u.getString(0).equals("https://api.theintrodb.org/v4/media?tmdb_id=5&season=2&episode=3") : u;
         assert u.getString(1).equals("https://api.introdb.app/segments?imdb_id=tt123&season=2&episode=3") : u;
-        assert OnlineSkips.entry(film(""), card("tv", 5, false), 1, 1, P, ROW).contains("\"url\":\"https://api.theintrodb.org");
+        assert OnlineSkips.entry(film(""), card("tv", 5, false), 1, 1, P, ROW).replace("\\/", "/").contains("\"url\":\"https://api.theintrodb.org");
     }
 
     void testNoneCases() throws Exception {
@@ -181,7 +181,7 @@ class OnlineSkipsTest {
         assert OnlineSkips.entry(film(""), card("tv", 9301, false), 2, 3, P, ROW).isEmpty();
         // season 1 and a named id never take the rule
         net(card("ja", true, seasons), "");
-        assert OnlineSkips.entry(film(""), card("tv", 9302, false), 1, 3, P, ROW).contains("/555/3?");
+        assert OnlineSkips.entry(film(""), card("tv", 9302, false), 1, 3, P, ROW).replace("\\/", "/").contains("/555/3?");
         assert !seen.toString().contains("need_videos") : seen;
         KpId.source = null;
         SearchTitles.fetch = null;

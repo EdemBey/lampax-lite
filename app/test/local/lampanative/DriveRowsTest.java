@@ -43,7 +43,7 @@ class DriveRowsTest {
         // Lampa's three bookmarks each by itself
         String likes = "{\"like\":[[5," + card(7, "tv") + "]],\"wath\":[[6," + card(8, "movie") + "]]}";
         JSONObject both = new JSONObject(DriveRows.merge("", likes, "{\"like\":[[9," + card(9, "tv") + "]]}"));
-        assert both.getJSONArray("like").length() == 2 && both.getJSONArray("wath").length() == 1 && both.getJSONArray("book").isEmpty() : both;
+        assert both.getJSONArray("like").length() == 2 && both.getJSONArray("wath").length() == 1 && both.getJSONArray("book").length() == 0 : both;
     }
 
     // The file deleted in Drive, emptied or broken after a sync: this device keeps everything, as on a first sync (an old

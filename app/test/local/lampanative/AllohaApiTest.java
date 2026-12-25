@@ -17,8 +17,8 @@ class AllohaApiTest {
         assert AllohaApi.searchQuery("5512084", "tt1").equals("kp=5512084");
         assert AllohaApi.searchQuery(null, "tt123").equals("imdb=tt123");
         assert AllohaApi.searchQuery("1x", "123").isEmpty();
-        assert AllohaApi.searchAnswer("{\"status\":\"success\",\"data\":{\"iframe\":\"https://a.b/?token=1\"}}")
-            .equals("{\"data\":[{\"type\":\"Alloha\",\"iframeUrl\":\"https://a.b/?token=1\"}]}");
+        assert AllohaApi.searchAnswer("{\"status\":\"success\",\"data\":{\"iframe\":\"https://a.b/?token=1\"}}").replace("\\/", "/").equals(
+            "{\"data\":[{\"type\":\"Alloha\",\"iframeUrl\":\"https://a.b/?token=1\"}]}");
         for (String none : new String[] {"junk", "{\"status\":\"error\"}", "{\"status\":\"success\",\"data\":{\"iframe\":\"http://a\"}}"}) {
             assert AllohaApi.searchAnswer(none).equals("{\"data\":[]}") : none;
         }
@@ -27,12 +27,12 @@ class AllohaApiTest {
         assert AllohaApi.player(players, "Alloha").equals("https://a.b/?t=1");
         assert AllohaApi.player(players, "Turbo").equals("https://x.obrut.show/embed/a/b");
         assert AllohaApi.player(players, "Kodik").isEmpty() && AllohaApi.player("", "Alloha").isEmpty() && AllohaApi.player("junk", "Alloha").isEmpty();
-        assert AllohaApi.playersAnswer("https://a.b/?t=1", "").equals("{\"data\":[{\"type\":\"Alloha\",\"iframeUrl\":\"https://a.b/?t=1\"}]}");
-        assert AllohaApi.playersAnswer("https://a", "https://t").equals(
+        assert AllohaApi.playersAnswer("https://a.b/?t=1", "").replace("\\/", "/").equals("{\"data\":[{\"type\":\"Alloha\",\"iframeUrl\":\"https://a.b/?t=1\"}]}");
+        assert AllohaApi.playersAnswer("https://a", "https://t").replace("\\/", "/").equals(
             "{\"data\":[{\"type\":\"Alloha\",\"iframeUrl\":\"https://a\"},{\"type\":\"Turbo\",\"iframeUrl\":\"https://t\"}]}");
-        assert AllohaApi.playersAnswer("", "").equals("{\"data\":[]}");
-        assert AllohaApi.qualitiesAnswer("http://127.0.0.1:1", "https://a.b/?x=1&y=2", java.util.List.of("360", "1080"))
-            .equals("{\"360p\":\"http://127.0.0.1:1/play.m3u8?q=360&url=https%3A%2F%2Fa.b%2F%3Fx%3D1%26y%3D2\","
+        assert AllohaApi.playersAnswer("", "").replace("\\/", "/").equals("{\"data\":[]}");
+        assert AllohaApi.qualitiesAnswer("http://127.0.0.1:1", "https://a.b/?x=1&y=2", java.util.List.of("360", "1080")).replace("\\/", "/").equals(
+            "{\"360p\":\"http://127.0.0.1:1/play.m3u8?q=360&url=https%3A%2F%2Fa.b%2F%3Fx%3D1%26y%3D2\","
                 + "\"1080p\":\"http://127.0.0.1:1/play.m3u8?q=1080&url=https%3A%2F%2Fa.b%2F%3Fx%3D1%26y%3D2\"}");
         assert AllohaApi.real(Map.of("720", "u", "2160", "u")).equals(java.util.List.of("720", "2160"));
         assert AllohaApi.audiosAnswer(java.util.List.of(new AllohaSign.Source("Дубляж 2", "7", true, Map.of())))
