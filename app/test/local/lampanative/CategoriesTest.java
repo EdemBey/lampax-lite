@@ -56,11 +56,29 @@ class CategoriesTest {
 
     void testCartoonsAskOnlyWhatLampaAsksAndAllFiltered() {
         List<Categories.Cat> c = Categories.rows("cartoons", java.time.LocalDate.of(2026, 12, 14));
-        assert c.size() == 7 && c.get(0).title().equals("Watching now") && c.get(6).title().equals("Modern Classics") : c.size();
-        for (Categories.Cat x : c) assert x.path().equals("discover/movie") && x.query().contains("&with_genres=16") && !x.tv() : x;
-        assert c.get(1).query().contains("primary_release_year=2025");
-        assert c.get(2).query().contains("primary_release_date.lte=2024-12-31&primary_release_date.gte=2019-01-01");
-        assert c.get(3).query().contains("vote_average.gte=8&vote_average.lte=9");
+        assert c.size() == 10 && c.get(0).title().equals("Watching now") && c.get(9).title().equals("Modern Classics") : c.size();
+        for (Categories.Cat x : c) assert x.query().contains("&with_genres=16&without_keywords=210024") : x;
+        assert c.get(2).query().contains("primary_release_year=2025");
+        assert c.get(4).query().contains("primary_release_date.lte=2024-12-31&primary_release_date.gte=2019-01-01");
+        assert c.get(6).query().contains("vote_average.gte=8&vote_average.lte=9");
+    }
+
+    void testCartoonsHaveThreeSeriesRowsAfterTheFirstThreeFilmRows() {
+        List<Categories.Cat> c = Categories.rows("cartoons", java.time.LocalDate.of(2026, 12, 14));
+        int[] at = {1, 3, 5};
+        String[] sort = {"&sort_by=popularity.desc&with", "first_air_date.gte=2025-01-01", "sort_by=vote_average.desc&vote_count.gte=300"};
+        for (int i = 0; i < 3; i++) {
+            Categories.Cat x = c.get(at[i]);
+            assert x.path().equals("discover/tv") && x.tv() && x.query().contains(sort[i]) && x.query().contains("&without_original_language=ja") : x;
+            assert x.title().startsWith("Cartoon series: ");
+        }
+        assert c.get(0).path().equals("discover/movie") && c.get(2).path().equals("discover/movie") && c.get(4).path().equals("discover/movie");
+    }
+
+    void testNoJapaneseDropsOriginalLanguageJa() throws Exception {
+        String r = Categories.noJapanese("{\"results\":[{\"id\":1,\"original_language\":\"ja\"},{\"id\":2,\"original_language\":\"en\"},{\"id\":3}]}");
+        org.json.JSONArray a = new org.json.JSONObject(r).getJSONArray("results");
+        assert a.length() == 2 && a.getJSONObject(0).getInt("id") == 2 && a.getJSONObject(1).getInt("id") == 3 : r;
     }
 
     void testUrlHasThePage() {
@@ -77,5 +95,24 @@ class CategoriesTest {
     void testMoreNeedsAFullPage() {
         assert Categories.hasMore(20) && !Categories.hasMore(19);
         assert Categories.isKind("movie") && !Categories.isKind("kids");
+    }
+
+    // The shared rows (Continue, episode releases) per section: type, animation and Japanese judged as the web plugin does.
+    void testSharedRowsAreKeptPerSection() throws Exception {
+        Categories.Facts drawn = Categories.facts("{\"genres\":[{\"id\":16},{\"id\":35}],\"original_language\":\"en\"}");
+        Categories.Facts anime = Categories.facts("{\"genres\":[{\"id\":16}],\"original_language\":\"ja\"}");
+        Categories.Facts plain = Categories.facts("{\"genres\":[{\"id\":18}],\"original_language\":\"ja\"}");
+        assert drawn.animation() && !drawn.japanese() && anime.animation() && anime.japanese() && !plain.animation();
+        assert Categories.keeps("movie", true, "movie", plain) && !Categories.keeps("movie", true, "tv", plain);
+        assert !Categories.keeps("tv", true, "tv", drawn) && !Categories.keeps("tv", true, "tv", anime);
+        assert Categories.keeps("tv", false, "tv", drawn) : "the setting off keeps animation";
+        assert Categories.keeps("tv", true, "tv", null) && Categories.keeps("movie", false, "movie", null);
+        assert Categories.keeps("cartoons", true, "tv", drawn) && Categories.keeps("cartoons", true, "movie", drawn);
+        assert !Categories.keeps("cartoons", true, "tv", anime) && !Categories.keeps("cartoons", true, "tv", plain) && !Categories.keeps("cartoons", true, "tv", null);
+        assert Categories.keeps("anime", true, "tv", anime) && !Categories.keeps("anime", true, "tv", drawn) && !Categories.keeps("anime", true, "tv", null);
+        assert Categories.needsFacts("anime", false) && Categories.needsFacts("tv", true) && !Categories.needsFacts("tv", false);
+        assert Categories.known(new Home.Card(1, "tv", "A", "2026", "", 0, "", true)).japanese();
+        assert Categories.known(new Home.Card(1, "tv", "A", "2026", "", 0, "", false)) == null;
+        assert Categories.shared().stream().allMatch(Categories::isShared) && Categories.shared().get(0).title().equals("Continue browsing");
     }
 }

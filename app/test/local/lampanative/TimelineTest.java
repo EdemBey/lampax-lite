@@ -256,6 +256,8 @@ class TimelineTest {
         Timeline.Link l = Timeline.link(200, SEASON);
         assert l.playlist().size() == 3 && l.startMs() == 2_303_000 : l;
         assert l.playlist().get(1).equals(new Timeline.Episode(1, 10, "10", "F.S01E10.mkv", "https://w/stream/11/5?b"));
+        assert Timeline.link(200, "{\"url\":\"u\",\"time\":0,\"percent\":0,\"playlist\":[[1,2,\"k\",\"n\",\"u\",\"abc\"]]}")
+            .playlist().get(0).hash().equals("abc") : "the same release's other torrent";
         assert Timeline.link(200, "{\"url\":\"u\",\"time\":0,\"percent\":0}").playlist().isEmpty() : "a film";
     }
 
@@ -269,6 +271,8 @@ class TimelineTest {
         assert s2.saved(5_000, 3_000_000, false) != null : "a later episode started at 0: its first seconds count";
         assert p.before("https://w/stream/11/6?c").stream().map(Timeline.Episode::key).toList().equals(java.util.List.of("9", "10"));
         assert Timeline.Playing.of(p.save()).equals(p) : "the playlist survives process death too";
+        Timeline.Playing own = new Timeline.Playing("9", "tv_1", 1, 9, 0, java.util.List.of(new Timeline.Episode(1, 10, "10", "n", "u", "abc")));
+        assert own.moved(u -> "relay/" + u).playlist().get(0).hash().equals("abc") : "a moved address keeps the episode's torrent";
     }
 
     // A torrent's next episode is asked for only when DDD stopped on the playlist's last one (its 3 here: 9, 10, S2E1)
@@ -324,7 +328,7 @@ class TimelineTest {
         assert Timeline.Playing.of(null) == null && Timeline.Playing.of(new String[0]) == null;
         assert Timeline.Playing.of(new String[] {"k", "movie_1", "0"}) == null;
         assert Timeline.Playing.of(new String[] {"k", "movie_1", "x", "0", "0"}) == null;
-        assert Timeline.Playing.of(new String[] {"k", "movie_1", "0", "0", "0", "1", "two", "k", "n", "u"}) == null;
+        assert Timeline.Playing.of(new String[] {"k", "movie_1", "0", "0", "0", "1", "two", "k", "n", "u", "h"}) == null;
         assert Timeline.Playing.of(new String[] {"k", "movie_1", "0", "0", "0"}).card().equals("movie_1");
     }
 
@@ -343,8 +347,8 @@ class TimelineTest {
     // The one saved copy (the "playing" file): what goes in comes out, a damaged one is none.
     void testPlayingJson() {
         Timeline.Playing p = new Timeline.Playing("k1", "tv_1", 1, 2, 5000, List.of(new Timeline.Episode(1, 2, "k1", "a \"b\"\n", "https://w/s/1"),
-            new Timeline.Episode(1, 3, "k2", "c", "https://w/s/2")));
-        assert Timeline.Playing.fromJson(p.toJson()).equals(p);
+            new Timeline.Episode(1, 3, "k2", "c", "https://w/s/2", "abc")));
+        assert Timeline.Playing.fromJson(p.toJson()).equals(p) : "another torrent's episode keeps its hash";
         Timeline.Playing film = new Timeline.Playing("k", "movie_1", 0, 0, 0);
         assert Timeline.Playing.fromJson(film.toJson()).equals(film);
         for (String bad : new String[] {"", "[]", "{}", "not json", "[\"k\",\"movie_1\"]", "[\"k\",\"c\",\"x\",\"0\",\"0\"]"}) {

@@ -47,6 +47,28 @@ final class Playback extends Main.Part {
     // Timeline.Last's hash for an online play: "online:" + the balancer's name, its name field the voice ("" the film's own).
     static final String ONLINE = "online:";
 
+    private TextView gather; // the playlist's progress over the screen while /play gathers it (TorBoxDirect.progress)
+
+    // Shows the line at the bottom of the screen, or takes it away (null): the plugin's Lampa.Loading with its text.
+    private void gathering(String text) {
+        android.view.ViewGroup decor = (android.view.ViewGroup) m.getWindow().getDecorView();
+        if (text == null) {
+            if (gather != null) decor.removeView(gather);
+            gather = null;
+            return;
+        }
+        if (gather == null) {
+            gather = m.ux.text("", 18, 0xffffffff);
+            gather.setBackground(m.ux.shape(m.pill, 0xd105060a, 0x29ffffff));
+            gather.setPadding(m.dp(24), m.dp(12), m.dp(24), m.dp(12));
+            android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(-2, -2,
+                android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL);
+            lp.bottomMargin = m.dp(48);
+            decor.addView(gather, lp);
+        }
+        gather.setText(text);
+    }
+
     // OK on a source: TorBox's link (~1 s) with the resume point (Lampa's key), then DDD from there. DDD hands back where it stopped: onActivityResult.
     // level: the source list (or the film page, Continue) it was asked from: gone meanwhile, no DDD.
     void play(Film f, Home.Card c, int season, int episode, String hash, int fileIdx, String name,
@@ -61,17 +83,31 @@ final class Playback extends Main.Part {
         }
         m.asking = true;
         String key = Timeline.key(f, season, episode);
+        // imdb: the release's next and earlier episodes are looked for in their lists when this one's isn't kept (Continue)
         String path = Timeline.playPath(hash, fileIdx, name, key, season > 0 ? Timeline.original(f) : null)
-            + Timeline.playLog(Timeline.card(c), f.name(), season, episode);
+            + Timeline.playLog(Timeline.card(c), f.name(), season, episode)
+            + (season > 0 && f.imdb() != null && f.imdb().startsWith("tt") ? "&imdb=" + f.imdb() : "")
+            + (season > 0 ? "&last=" + lastAired(f, c, season, episode) : "");
 
         Toast.makeText(m, Lang.t("Getting the link…"), Toast.LENGTH_SHORT).show();
+        TorBoxDirect.progress = (done, total) -> m.ui.post(() -> gathering(total == 0 ? Lang.t("Preparing the episode list…")
+            : Lang.f("Preparing the episode list: {done} of {total}", "done", String.valueOf(done), "total", String.valueOf(total))));
         m.async(() -> {
             String message;
             try {
-                Answer a = m.ask(path, null);
+                Answer a;
+                try {
+                    a = m.ask(path, null);
+                } finally {
+                    TorBoxDirect.progress = null;
+                    m.ui.post(() -> gathering(null));
+                }
                 Timeline.Link l = Timeline.link(a.code(), a.body());
                 if (l.url() != null) {
-                    String[] stills = l.playlist().stream().map(e -> "").toArray(String[]::new);
+                    // DDD keeps a poster for the torrent list from thumbnail / video_list.thumbnail
+                    String poster = c != null && TmdbGuard.has(c.poster()) ? Main.POSTER + c.poster()
+                        : c != null && TmdbGuard.has(c.backdrop()) ? Main.TILE + c.backdrop() : "";
+                    String[] stills = l.playlist().stream().map(e -> poster).toArray(String[]::new);
                     String[] overviews = l.playlist().stream().map(e -> season < 1 ? f.overview() : "").toArray(String[]::new);
                     m.ui.post(() -> {
                         m.asking = false;
@@ -86,7 +122,7 @@ final class Playback extends Main.Part {
                             .toArray(String[]::new);
                         startPlayer(l.url(), f.heading(season, episode), Sources.audio(m.langs()),
                             new Timeline.Playing(key, Timeline.card(c), season, episode, l.startMs(), l.playlist()),
-                            titles, stills, overviews, Map.of());
+                            titles, stills, overviews, Map.of(), Map.of(), List.of(), poster);
                         // a torrent's episode: its next one's page once it ends (in "playing": the app may restart behind DDD)
                         if (season > 0) {
                             m.getSharedPreferences("playing", Context.MODE_PRIVATE).edit().putBoolean("torrent", true).apply();
@@ -108,6 +144,16 @@ final class Playback extends Main.Part {
                 Toast.makeText(m, Lang.t(told), Toast.LENGTH_LONG).show();
             });
         });
+    }
+
+    // The season's last aired episode: where a one-episode release's playlist ends (TorBoxDirect.find). The aired
+    // episodes as the card noted them; a series not noted yet: the season's whole count.
+    private static int lastAired(Film f, Home.Card c, int season, int episode) {
+        if (Workerless.seasonsOf(c.id()) == null) {
+            for (Film.Season s : f.episodes()) if (s.number() == season) return Math.max(episode, s.episodes());
+            return episode;
+        }
+        return TorBoxRows.lastAired(season, episode, e -> Workerless.nextAired(c.id(), season, e));
     }
 
     // titles: the playlist's (an episode and the ones after it in its torrent): DDD goes on to the next by itself.
@@ -253,6 +299,10 @@ final class Playback extends Main.Part {
             i.putExtra("top.rootu.dddplayer.start_uri", new Uri.Builder().scheme("torrent").authority(at[0])
                 .appendPath(at[1]).appendPath(at[2]).build().toString());
         }
+        if (Timeline.episodeInTorrent(url, p)) { // a pack row with no file index (Comet, parsers): DDD finds the episode by its name
+            i.putExtra("top.rootu.dddplayer.start_season", p.season());
+            i.putExtra("top.rootu.dddplayer.start_episode", p.episode());
+        }
         i.setPackage(pkg);
         if (!headers.isEmpty()) {
             ArrayList<String> h = new ArrayList<>(headers.size() * 2);
@@ -267,7 +317,7 @@ final class Playback extends Main.Part {
             i.putExtra("video_list", p.playlist().stream().map(e -> Uri.parse(e.url())).toArray(Uri[]::new));
             i.putExtra("video_list.name", titles);
             i.putExtra("video_list.filename", p.playlist().stream().map(e -> {
-                String f = Uri.parse(e.url()).getLastPathSegment();
+                String f = e.url().startsWith("magnet:") ? e.name() : Uri.parse(e.url()).getLastPathSegment(); // a magnet has no path
                 return f == null ? "" : f;
             }).toArray(String[]::new));
             i.putExtra("video_list.thumbnail", stills); // our DDD fork's next episode card ("" for none)
@@ -319,7 +369,8 @@ final class Playback extends Main.Part {
             .putString("now", p.toJson()).putString("url", url);
         now.apply();
         // Before the launch, while we are on screen (a foreground service may only start then); stopped in result().
-        boolean proxied = PlayProxy.owns(url);
+        // a playlist's lazy TorBox items too: DDD asks the proxy for each when it opens it, and the app must live behind DDD
+        boolean proxied = PlayProxy.owns(url) || p.playlist().stream().anyMatch(e -> PlayProxy.owns(e.url()));
         if (proxied) PlayService.start(m);
         try {
             try {
@@ -394,7 +445,8 @@ final class Playback extends Main.Part {
             SharedPreferences last = m.kept("last");
             Timeline.Last was = Timeline.Last.of(last.getString(p.card(), null));
             Timeline.Episode e = started.playlist().stream().filter(x -> x.key().equals(p.key())).findFirst().orElseThrow(java.util.NoSuchElementException::new);
-            if (was != null) last.edit().putString(p.card(), new Timeline.Last(e.season(), e.episode(), was.hash(), -1,
+            // an episode of another torrent of the same release (TorBoxDirect.following) goes on in that torrent
+            if (was != null) last.edit().putString(p.card(), new Timeline.Last(e.season(), e.episode(), e.hash().isEmpty() ? was.hash() : e.hash(), -1,
                 e.name()).save()).apply();
         }
         // The tracks and speed it played with, for the next time (startPlayer). No speed: DDD's default.

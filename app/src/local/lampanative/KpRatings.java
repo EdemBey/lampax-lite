@@ -40,6 +40,19 @@ final class KpRatings {
             .replace('ё', 'е'));
     }
 
+    // Our own table of Kinopoisk ids by IMDb id (github.com/EdemBey/kp-mirror: Wikidata's, daily, a few KB a file), asked
+    // before the API as online_mod.js kpByImdb does; "" when the id is not an IMDb one.
+    static String tableUrl(String imdb) {
+        if (!imdb.matches("tt\\d{1,9}")) return "";
+        int file = Integer.parseInt(imdb.substring(2)) % 1024;
+        return "https://edembey.github.io/kp-mirror/i/" + (file < 10 ? "00" : file < 100 ? "0" : "") + file + ".json";
+    }
+
+    // The id in the table's file; 0: not there.
+    static int inTable(JSONObject file, String imdb) {
+        return file.optInt(String.valueOf(Integer.parseInt(imdb.substring(2))));
+    }
+
     static String byImdbUrl(String imdb) {
         return API + "api/v2.2/films?imdbId=" + ScoreCache.enc(imdb);
     }
@@ -127,6 +140,28 @@ final class KpRatings {
     // when it is sure (found by imdb id, or a title that equals and a year within one). Otherwise id 0, and the items after
     // the imdb narrowing (the plugin's error(items)) are the list to choose from.
     static Decision decide(JSONArray all, String imdb, List<String> originals, String title, int year) {
+        return decide(all, imdb, originals, title, year, "");
+    }
+
+    // online_mod.js kpSameKind; any other type ("" unknown, "yani": an OVA is either) tells nothing.
+    private static boolean sameKind(JSONObject c, String type) {
+        String t = c.opt("type") instanceof String s ? s : ""; // Android's optString makes "null" of a null
+        return !(type.equals("tv") || type.equals("movie")) || t.isEmpty() || t.equals("UNKNOWN")
+            || t.matches("TV_SERIES|MINI_SERIES|TV_SHOW") == type.equals("tv");
+    }
+
+    // online_mod.js kpOffer, the list to choose from: the title's kind, then the other kind under the exact name (KP and TMDB
+    // may disagree on it); else all.
+    private static List<JSONObject> offer(List<JSONObject> cards, List<String> names, String type) {
+        List<JSONObject> out = cards.stream().filter(c -> sameKind(c, type)).collect(Collectors.toList());
+        cards.stream().filter(c -> !sameKind(c, type) && anyOf(c, names, true)).forEach(out::add);
+        return out.isEmpty() ? cards : out;
+    }
+
+    // type: the card's "tv" or "movie" ("" unknown); as online_mod.js kpDecide (module kp-decide), a known type narrows the
+    // candidates before the names (KP's TV_SERIES, MINI_SERIES, TV_SHOW are tv, the rest movie; no type: stays), and among
+    // several left the ones named exactly as a title win before the year is looked at. The other kind is never sure.
+    static Decision decide(JSONArray all, String imdb, List<String> originals, String title, int year, String type) {
         List<JSONObject> cards = new ArrayList<>();
         for (int i = 0; i < all.length(); i++) {
             if (all.optJSONObject(i) != null) cards.add(all.optJSONObject(i));
@@ -140,7 +175,13 @@ final class KpRatings {
                 sure = byImdb = true;
             }
         }
-        List<JSONObject> left = cards;
+        List<String> names = new ArrayList<>(originals);
+        if (has(title)) names.add(title);
+        List<JSONObject> left = byImdb ? cards : offer(cards, names, type);
+        if (!byImdb) {
+            List<JSONObject> t = cards.stream().filter(c -> sameKind(c, type)).collect(Collectors.toList());
+            if (!t.isEmpty()) cards = t;
+        }
         for (List<String> ws : List.of(originals, has(title) ? List.of(title) : List.<String>of())) {
             if (ws.isEmpty()) continue;
             List<JSONObject> t = cards.stream().filter(c -> anyOf(c, ws, false)).collect(Collectors.toList());
@@ -148,6 +189,10 @@ final class KpRatings {
                 cards = t;
                 sure = true;
             }
+        }
+        if (cards.size() > 1) {
+            List<JSONObject> t = cards.stream().filter(c -> anyOf(c, names, true)).collect(Collectors.toList());
+            if (!t.isEmpty()) cards = t;
         }
         if (cards.size() > 1 && year != 0) {
             List<JSONObject> t = cards.stream().filter(c -> year(c) == year).collect(Collectors.toList());
@@ -157,7 +202,7 @@ final class KpRatings {
         if (cards.size() == 1 && sure && !byImdb) {
             JSONObject c = cards.get(0);
             if (year != 0 && year(c) != 0) sure = Math.abs(year(c) - year) <= 1;
-            if (sure) sure = anyOf(c, originals, true) || (has(title) && any(c, title, true));
+            if (sure) sure = sameKind(c, type) && anyOf(c, names, true);
         }
         if (cards.size() == 1 && sure) {
             int id = candidate(cards.get(0)).data() instanceof Integer n ? n : 0;

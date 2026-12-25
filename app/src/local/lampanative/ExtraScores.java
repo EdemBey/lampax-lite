@@ -48,6 +48,7 @@ final class ExtraScores extends Main.Part {
     ExtraScores(Main m) {
         super(m);
         SearchTitles.fetch = url -> get(url, null, 10000);
+        OnlineSkips.yaniFetch = YaniScreen::read;
         SearchTitles.sink = line -> Log.i(Main.TAG, line);
         // similarTitles' storage: the titles chosen from a source's list, per card, source and level
         Similar.store = new Similar.Store() {
@@ -97,7 +98,11 @@ final class ExtraScores extends Main.Part {
         try {
             // online_mod.js find(): the Russian title is the query, every alternative title and the originals are matched
             SearchTitles.Titles t = SearchTitles.of(type, id, title, original);
-            KpRatings.Decision d = findKpId(key, t.shown(), t.originals(), year, imdb, true);
+            String picked = Similar.saved(k, Similar.KP, "find"); // the title the user chose: its key is the Kinopoisk id
+            KpRatings.Decision d = picked != null && picked.matches("[1-9]\\d{0,8}")
+                ? new KpRatings.Decision(Integer.parseInt(picked), List.of())
+                // a title typed by the user (Similar.clarified: a negative id) is of either kind, as in the plugin
+                : findKpId(key, t.shown(), t.originals(), year, imdb, true, id < 0 ? "" : type, "tv".equals(type) || "movie".equals(type) ? id : 0);
             int kpId = d.id();
             if (kpId == 0 && !d.left().isEmpty()) {
                 // similars(): the title chosen before is taken among the candidates, else they are the list to choose from
@@ -188,7 +193,7 @@ final class ExtraScores extends Main.Part {
                 ScoreCache.Entry r = null;
                 boolean denied = false;
                 try {
-                    r = askKp(key, title, original, year, imdb);
+                    r = askKp(key, title, original, year, imdb, type);
                 } catch (Net.Status e) {
                     denied = e.code == 401 || e.code == 403;
                     Log.w(Main.TAG, "kp " + k, e);
@@ -200,7 +205,10 @@ final class ExtraScores extends Main.Part {
                 m.ui.post(() -> {
                     active--;
                     if (deniedF && explicitKey.isEmpty()) kpKeyLoader.invalidate(); // the plugin's key, not the user's
-                    if (got == null) return;
+                    if (got == null) {
+                        if (KpRetry.silent(System.currentTimeMillis())) asked.remove("kp" + k); // asked again once it answers
+                        return;
+                    }
                     kp().put(k, got);
                     if (got.kp() > 0) kpIds.put(k, got.kp());
                     save(KP_KEY, kp());
@@ -251,15 +259,27 @@ final class ExtraScores extends Main.Part {
     }
 
     // The plugin's route: search (imdb id, then title), choose, the xml, else the API's film. A miss is an entry of 0s.
-    private static ScoreCache.Entry askKp(String key, String title, String original, int year, String imdb) throws IOException {
-        int id = findKpId(key, title, original.isEmpty() ? List.of() : List.of(original), year, imdb, false).id(); // rating.js: one original
+    private static ScoreCache.Entry askKp(String key, String title, String original, int year, String imdb, String type) throws IOException {
+        int id = findKpId(key, title, original.isEmpty() ? List.of() : List.of(original), year, imdb, false, type, 0).id(); // rating.js: one original
         return id == 0 ? new ScoreCache.Entry(now(), 0, 0) : rate(key, id);
     }
 
     // online_mod.js find() (line ~19890): the imdb id's search, then the title's when it gave nothing; a balancer's id wants
     // lenient: an imdb search that fails goes on to the title's (vcdn_search_imdb, line 20086), as the plugin does.
-    private static KpRatings.Decision findKpId(String key, String title, List<String> originals, int year, String imdb, boolean lenient) throws IOException {
+    private static KpRatings.Decision findKpId(String key, String title, List<String> originals, int year, String imdb, boolean lenient, String type, int tmdb) throws IOException {
         JSONArray items = new JSONArray();
+        int known = byTable(imdb);
+        if (known > 0) return new KpRatings.Decision(known, List.of());
+        // online_mod.js kpByHelper: what the table lacks (new titles) Alloha knows, before the unofficial API
+        Alloha.Named alloha = lenient ? Alloha.named(title, imdb, tmdb, year, type) : null;
+        if (alloha != null) {
+            KpRatings.Decision d = alloha.id() > 0 ? new KpRatings.Decision(alloha.id(), List.of())
+                : KpRatings.decide(alloha.titles(), imdb, originals, title, year, type);
+            if (d.id() > 0) {
+                Log.i(Main.TAG, "kp id: alloha has \"" + title + "\" as " + d.id());
+                return d;
+            }
+        }
         if (!imdb.isEmpty()) {
             try {
                 items = KpRatings.items(obj(get(KpRatings.byImdbUrl(imdb), key, 15000)));
@@ -268,10 +288,53 @@ final class ExtraScores extends Main.Part {
                 Log.w(Main.TAG, "kp imdb search", e);
             }
         }
-        if (items.length() == 0 && !title.isEmpty()) items = KpRatings.items(obj(get(KpRatings.byTitleUrl(title), key, 15000)));
-        KpRatings.Decision d = KpRatings.decide(items, imdb, originals, title, year);
+        if (items.length() == 0 && !title.isEmpty()) {
+            IOException failed = null;
+            try {
+                items = KpRatings.items(obj(get(KpRatings.byTitleUrl(title), key, 15000)));
+            } catch (IOException e) {
+                if (!lenient) throw e;
+                failed = e;
+            }
+            if (alloha != null && items.length() == 0) items = alloha.titles(); // none is sure: the list to choose from
+            if (failed != null && items.length() == 0) throw failed; // a refused key is told by it (resolveKp)
+        }
+        KpRatings.Decision d = KpRatings.decide(items, imdb, originals, title, year, type);
         Log.i(Main.TAG, "kp id: searched \"" + title + "\" (imdb " + imdb + "), " + items.length() + " candidates, matched against " + originals.size() + " titles -> " + (d.id() > 0 ? "picked " + d.id() : "none"));
         return d;
+    }
+
+    // Seven sources ask for the same title at once: one request for all, and none waits longer than 6 s (a connect tries
+    // every address of the host in turn). The answer, none too, stands for the run; without one the table is not asked for
+    // two minutes, as the API (KpRetry).
+    private static final Map<String, java.util.concurrent.FutureTask<Integer>> TABLE = new java.util.concurrent.ConcurrentHashMap<>();
+    private static volatile long tableDown;
+
+    private static int byTable(String imdb) {
+        String url = KpRatings.tableUrl(imdb);
+        if (url.isEmpty()) return 0;
+        java.util.concurrent.FutureTask<Integer> f = TABLE.get(imdb);
+        if (f == null) {
+            if (System.currentTimeMillis() < tableDown) return 0;
+            java.util.concurrent.FutureTask<Integer> mine =
+                new java.util.concurrent.FutureTask<>(() -> KpRatings.inTable(obj(get(url, null, 5000)), imdb));
+            f = TABLE.putIfAbsent(imdb, mine);
+            if (f == null) {
+                f = mine;
+                new Thread(mine, "kp table").start();
+            }
+        }
+        try {
+            return f.get(6, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return 0;
+        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
+            TABLE.remove(imdb, f);
+            tableDown = System.currentTimeMillis() + 120_000;
+            Log.w(Main.TAG, "kp table: " + e);
+            return 0;
+        }
     }
 
     private static ScoreCache.Entry rate(String key, int id) throws IOException {
@@ -296,7 +359,18 @@ final class ExtraScores extends Main.Part {
     // online_mod.js KP get(): a Kinopoisk API request that fails with 429, 451 or a network failure goes once more
     // through the plugin's proxy with its second key (KpRetry); other requests are plain.
     private static String get(String url, String apiKey, int timeout) throws IOException {
-        if (apiKey == null || !url.startsWith(KpRatings.API) || KpRetry.parts == null) return fetch(url, apiKey, timeout);
+        if (!url.startsWith(KpRatings.API)) return fetch(url, apiKey, timeout);
+        if (KpRetry.silent(System.currentTimeMillis())) throw new IOException("Kinopoisk's API is silent, not asked");
+        try {
+            return ask(url, apiKey, KpRetry.TIMEOUT);
+        } catch (java.net.SocketTimeoutException e) {
+            KpRetry.timedOut(System.currentTimeMillis());
+            throw e;
+        }
+    }
+
+    private static String ask(String url, String apiKey, int timeout) throws IOException {
+        if (apiKey == null || KpRetry.parts == null) return fetch(url, apiKey, timeout);
         String[] proxy = null;
         boolean first = KpRetry.proxyFirst();
         if (first) { // the proxy already answers most requests: the plugin starts there, with the same key
@@ -312,7 +386,7 @@ final class ExtraScores extends Main.Part {
             if (!KpRetry.retry(first, status, e instanceof java.net.SocketTimeoutException)) throw e;
             proxy = KpRetry.split(KpRetry.parts.get());
             if (proxy == null) throw e; // the plugin could not be read: nothing to retry with
-            String r = fetch(KpRetry.url(proxy[0], url), proxy[1], 15000);
+            String r = fetch(KpRetry.url(proxy[0], url), proxy[1], timeout);
             KpRetry.succeeded();
             return r;
         }

@@ -10,30 +10,44 @@ import java.util.Map;
  * are written in English; in Russian each is shown as the reference's own ru string for it: Lampa's src/lang/ru.js and
  * the plugins' Lang.add / {ru, en} strings (online_mod.js ~21171, torbox-lampa-plugin.js ~4396, snow.js, garland.js).
  * Each row below names the key it comes from. A text the reference has no string for gets the app's own Russian,
- * marked // app (the owner, 2026-12-08: every button and description in Russian).
+ * marked // app (the owner, 2026-12-08: every button and description in Russian). Ukrainian and Belarusian (the owner's
+ * ask, 2026-12-24) are LangUk and LangBe, the same rows; a text missing there is shown in Russian, as Lampa's translate does.
  */
 final class Lang {
-    // meta.js languages, in its order; only the two whose strings the app carries (the plugins' rows are ru and en)
+    // meta.js languages, in its order; only those whose strings the app carries
     static final Map<String, String> CODES = new LinkedHashMap<>();
     private static final Map<String, String[]> CHOICE = new HashMap<>(); // lang_choice_title, lang_choice_subtitle
     static {
         CODES.put("ru", "Русский");
         CODES.put("en", "English");
+        CODES.put("uk", "Українська");
+        CODES.put("be", "Беларуская");
         CHOICE.put("ru", new String[] {"Добро пожаловать", "Выберите свой язык"});
         CHOICE.put("en", new String[] {"Welcome", "Choose your language"});
+        CHOICE.put("uk", new String[] {"Ласкаво просимо", "Виберіть мову"});
+        CHOICE.put("be", new String[] {"Сардэчна запрашаем", "Выберыце сваю мову"});
     }
 
     // the app's default stays English (as it was); Lampa's own is 'ru'
     static String code = "en";
 
+    static boolean en() {
+        return !CODES.containsKey(code) || "en".equals(code);
+    }
+
     static boolean ru() {
         return "ru".equals(code);
+    }
+
+    // "2h 6m" with Lampa's time_h and time_m: "2 ч. 6 м.", in Ukrainian and Belarusian "2 г. 6 х."
+    static String duration(String t) {
+        return en() ? t : t.replace("h", ru() ? " ч." : " г.").replace("m", ru() ? " м." : " х.");
     }
 
     // dates in the interface language (Lampa's month_N / month_N_e strings)
     @SuppressWarnings("deprecation") // the constructor: Locale.Builder and forLanguageTag are API 21, Locale.of 36
     static java.util.Locale locale() {
-        return ru() ? new java.util.Locale("ru") : java.util.Locale.ENGLISH;
+        return en() ? java.util.Locale.ENGLISH : new java.util.Locale(code); // forLanguageTag is API 21
     }
 
     static String title(String c) {
@@ -49,15 +63,24 @@ final class Lang {
      * "▶  Watch" and "Rating: " are found by their words.
      */
     static String t(String s) {
-        if (!ru() || s == null || s.isEmpty()) return s;
-        String r = RU.get(s);
+        if (en() || s == null || s.isEmpty()) return s;
+        String r = find(s);
         if (r != null) return r;
         int a = 0, b = s.length();
         while (a < b && !Character.isLetter(s.charAt(a))) a++;
         while (b > a && " :·,.…".indexOf(s.charAt(b - 1)) >= 0) b--;
         if (a == b || (a == 0 && b == s.length())) return s;
-        r = RU.get(s.substring(a, b));
+        r = find(s.substring(a, b));
         return r == null ? s : s.substring(0, a) + r + s.substring(b);
+    }
+
+    private static String find(String s) {
+        String r = switch (code) {
+            case "uk" -> LangUk.TEXT.get(s);
+            case "be" -> LangBe.TEXT.get(s);
+            default -> null;
+        };
+        return r == null ? RU.get(s) : r;
     }
 
     /** A template with {name} places (the plugin's .replace('{x}', ok)); kv: name, value, name, value… */
@@ -149,6 +172,7 @@ final class Lang {
         "Dots", "Точки", // snow style_dots
         "Drama", "Драма", // lampa filter_genre_dr
         "Dub", "Озвучка", // online_mod online_mod_dub
+        "Dubbed", "Дубляж", // torbox-lampa-plugin.js voice tag 'Дубляж' (~476)
         "Dutch (Nederlands)", "Нидерландский", // lampa filter_lang_nl
         "Edit", "Редактировать", // lampa extensions_edit
         "Effect quality", "Качество эффекта", // garland quality_name
@@ -232,6 +256,9 @@ final class Lang {
         "Korean", "Корейский", // lampa filter_lang_ko
         "Kurdish", "Курдский", // lampa filter_lang_ku
         "Large", "Большие", // lampa settings_param_subtitles_size_bigger
+        "Cartoon series: popular", "Мультсериалы: популярное", // shows.js
+        "Cartoon series: new", "Мультсериалы: новое",
+        "Cartoon series: highly rated", "Мультсериалы: высокий рейтинг",
         "Last year", "Прошлый год", // lampa title_last_year
         "Later", "Позже", // lampa title_wath
         "Bookmarks", "Закладки", // lampa title_book
@@ -319,6 +346,7 @@ final class Lang {
         "Reactions", "Реакции", // lampa title_reactions
         "ready", "готово", // lampa speedtest_ready
         "Reality show", "Реалити-шоу", // lampa filter_genre_rs
+        "Recent episode releases", "Недавние выходы эпизодов", // lampa (the extra row of a section page)
         "Recently added", "По дате добавления", // torbox-lampa-plugin torbox_sort_age
         "Recommendations", "Рекомендации", // lampa title_recomendations
         "Refresh list", "Обновить список", // torbox-lampa-plugin torbox_filter_refresh
@@ -392,6 +420,10 @@ final class Lang {
         "Tags", "Теги", // lampa full_keywords
         "Tajik", "Таджикский", // lampa filter_lang_tg
         "Talk show", "Ток-шоу", // lampa filter_genre_tc
+        "Block LGBT content", "Блокировать ЛГБТ контент", // lampa settings_lgbt_content_block
+        "Content Restricted", "Контент ограничен", // lampa dmca_title_lgbt
+        "Viewing is unavailable in your region as it may contain LGBT content. Such material may be prohibited or restricted in some countries.",
+        "Просмотр недоступен в вашем регионе, так как возможно содержит ЛГБТ-контент. В некоторых странах такие материалы могут быть запрещены или ограничены.", // dmca_descr_lgbt
         "Hide anime and cartoons in Movies and Series", "Не показывать аниме и мультфильмы в категориях Фильмы и Сериалы", // the owner's text
         "TV shows", "Шоу", // app
         "Tamil", "Тамильский", // lampa filter_lang_ta
@@ -603,6 +635,12 @@ final class Lang {
         "Couldn't install the update.", "Не удалось установить обновление.", // app
         "Couldn't install the update: {m}", "Не удалось установить обновление: {m}", // app
         "Downloading…", "Загрузка…", // lampa loading
+        "Checking for updates…", "Проверяю обновления…", // app
+        "Made by hand: it isn't updated from here (README, Updating).", "Сборка сделана вручную: она не обновляется отсюда (README, Updating).", // app
+        "You have the latest version.", "У вас последняя версия.", // app
+        "Update {v} found: it is at the top of Settings.", "Найдено обновление {v}: оно в начале настроек.", // app
+        "Couldn't check for updates. Try again later.", "Не удалось проверить обновления. Попробуйте позже.", // app
+        " OK checks for an update now.", " OK — проверить обновления сейчас.", // app
         "Couldn't install the update. Try again later.", "Не удалось установить обновление. Попробуйте позже.", // app
         "No DDD Player Plus release to download.", "Нет релиза DDD Player Plus для загрузки.", // app
         "Couldn't download DDD Player Plus. Try again later.", "Не удалось скачать DDD Player Plus. Попробуйте позже.", // app
@@ -777,6 +815,8 @@ final class Lang {
         "Can't get the link. Try again.", "Не удалось извлечь ссылку. Попробуйте ещё раз.", // online_mod online_mod_nolink
         "Nothing found on {name}.", "На {name} ничего не найдено.", // app
         "Getting the link…", "Получаю ссылку…", // app
+        "Preparing the episode list…", "Готовим список серий…", // torbox-lampa-plugin torbox_playlist_preparing
+        "Preparing the episode list: {done} of {total}", "Готовим список серий: {done} из {total}", // torbox_playlist_progress
         "Still getting the link…", "Работаем над извлечением ссылки, подождите…", // online_mod online_mod_waitlink
         "{n} episodes", "серий: {n}", // lampa friends_feed_episodes
         "Couldn't save the mark. Try again.", "Не удалось сохранить отметку. Попробуйте ещё раз.", // app
@@ -802,6 +842,14 @@ final class Lang {
         "then", "потом", // app
         "up next", "дальше", // app
         "Name", "Имя", // app
+        "Search the parsers by", "Искать в парсерах по", // app
+        "Custom query", "Свой запрос", // app
+        "Open parsers (MaxVol, Jacred)", "Открытые парсеры (MaxVol, Jacred)", // app
+        "More releases with dates and voices, sometimes other titles of the same name", "Больше раздач с датами и озвучками, иногда другие фильмы с тем же названием", // app
+        "default: Kinopoisk first", "по умолчанию: сначала Кинопоиск", // app
+        "Kinopoisk", "Кинопоиск", // app
+        "Title", "Название", // app
+        "default", "по умолчанию", // app
         "Change", "Изменить", // app
         "Space", "Пробел", // app
         "On-screen keyboard", "Экранная клавиатура", // app

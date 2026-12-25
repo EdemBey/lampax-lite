@@ -408,9 +408,14 @@ final class Ui {
 
     // A chip of its own colors: text fg on bg (onFocus: another bg while the row is focused, 0 = the same).
     void chip(SpannableStringBuilder line, String b, int bg, int fg, int onFocus) {
+        chip(line, b, bg, fg, onFocus, 0);
+    }
+
+    // edge: a 1 px outline of that color while the row is focused (0 = none).
+    void chip(SpannableStringBuilder line, String b, int bg, int fg, int onFocus, int edge) {
         int start = line.length();
         line.append(b);
-        line.setSpan(new Chip(m.dp, b, bg, fg, onFocus == 0 ? bg : onFocus), start, line.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        line.setSpan(new Chip(m.dp, b, bg, fg, onFocus == 0 ? bg : onFocus, edge), start, line.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         line.append(" ");
     }
 
@@ -435,20 +440,15 @@ final class Ui {
     static final class Chip extends ReplacementSpan {
         final float dp; // the screen's density
         final String label;
-        final int color, text, focused;
-        boolean onFocus; // its row's state, from the paint updateDrawState gets (see Tint)
+        final int color, text, focused, edge;
 
-        @Override
-        public void updateDrawState(TextPaint tp) {
-            onFocus = StateSet.stateSetMatches(Main.FOCUSED, tp.drawableState);
-        }
-
-        Chip(float dp, String label, int color, int text, int focused) {
+        Chip(float dp, String label, int color, int text, int focused, int edge) {
             this.dp = dp;
             this.label = label;
             this.color = color;
             this.text = text;
             this.focused = focused;
+            this.edge = edge;
         }
 
         @Override
@@ -458,9 +458,22 @@ final class Ui {
 
         @Override
         public void draw(Canvas c, CharSequence t, int start, int end, float x, int top, int y, int bottom, Paint p) {
+            // the row's focus comes with the paint: TextLine never calls a ReplacementSpan's updateDrawState
+            boolean onFocus = p instanceof TextPaint tp && StateSet.stateSetMatches(Main.FOCUSED, tp.drawableState);
             int was = p.getColor();
+            float right = x + p.measureText(label) + 14 * dp;
             p.setColor(onFocus ? focused : color);
-            c.drawRect(x, top, x + p.measureText(label) + 14 * dp, bottom, p); // LampaX Lite: square
+            c.drawRect(x, top, right, bottom, p); // LampaX Lite: square
+            if (onFocus && edge != 0) {
+                Paint.Style style = p.getStyle();
+                float width = p.getStrokeWidth();
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(dp);
+                p.setColor(edge);
+                c.drawRect(x + dp / 2, top + dp / 2, right - dp / 2, bottom - dp / 2, p);
+                p.setStyle(style);
+                p.setStrokeWidth(width);
+            }
             p.setColor(text);
             c.drawText(label, x + 7 * dp, y, p);
             p.setColor(was);

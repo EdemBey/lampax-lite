@@ -304,7 +304,7 @@ public class Main extends Activity {
         Theme.load(this);
         // Lampa reads Storage 'language' once at start (app.js loadLang) and sets tmdb_lang with it (services/settings.js)
         Lang.code = settings().getString("language", Lang.code);
-        Workerless.LANG = Lang.ru() ? "ru" : "en-US";
+        Workerless.LANG = Lang.en() ? "en-US" : Lang.code;
         // The ground is the window's, once: Home's own was a second full-screen fill under the backdrop (GPU drawing).
         if (!soft) getWindow().setBackgroundDrawable(Theme.hero() ? ground() : new ColorDrawable(Theme.bg()));
         TurboCheck.debug(this, getIntent()); // debuggable builds only: the Turbo check screen on a page of our own
@@ -427,6 +427,11 @@ public class Main extends Activity {
             String name = j.optString("name");
             Home.Card c = new Home.Card(j.optInt("id"), j.optString("type", "movie"), name, j.optString("year"),
                 j.optString("poster"), 0, j.optString("backdrop"));
+            org.json.JSONArray oc = j.optJSONArray("origin_country");
+            java.util.List<String> countries = new java.util.ArrayList<>();
+            for (int k = 0; oc != null && k < oc.length(); k++) countries.add(oc.optString(k));
+            KpId.cis(c.type(), c.id(), ParserQuery.cis(countries, j.optString("original_language")));
+            KpId.given(c.type(), c.id(), j.optInt("kp")); // the plugin's balancers found it: the Search picker's Kinopoisk row
             Film f = new Film(name, j.optString("original"), "", "", java.util.List.of(), java.util.List.of(),
                 j.optString("imdb"), java.util.List.of(), "", java.util.List.of(), "", java.util.List.of());
             kept("online").edit().putString("balancer", OnlinePicker.TORBOX).apply();

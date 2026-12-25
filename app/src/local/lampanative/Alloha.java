@@ -391,19 +391,74 @@ final class Alloha implements Online.Provider {
         return a.code() == 200 ? AllohaApi.translations(a.body()) : new ArrayList<>();
     }
 
+    // The Kinopoisk id Alloha's own API has for a title (server/kp.mjs): by its IMDb id, its TMDB id, else the titles of that
+    // name, for KpRatings.decide. Nothing without a token. Seven sources ask for the same title at once, on the pool the pages
+    // load on: one lookup for all, eight seconds at most, an answer kept ten minutes, «none» too; one cut short is not kept,
+    // and after a failure none is sent for two minutes.
+    record Named(long at, int id, org.json.JSONArray titles) {}
+
+    private static final Map<String, Named> NAMED = new ConcurrentHashMap<>();
+    private static volatile long namedDown;
+
+    static Named named(String title, String imdb, int tmdb, int year, String type) {
+        Named n = NAMED.compute(type + "|" + imdb + "|" + tmdb + "|" + title, (k, kept) -> {
+            long now = System.currentTimeMillis();
+            if (kept != null && now - kept.at() < 600_000) return kept;
+            long until = now + 8000;
+            for (String by : new String[] {imdb.isEmpty() ? "" : "imdb=" + Url.enc(imdb), tmdb > 0 ? "tmdb=" + tmdb : ""}) {
+                String body = by.isEmpty() ? null : brief(by, until);
+                if (body == null && !by.isEmpty()) return null;
+                int id = body == null ? 0 : AllohaApi.idCard(body, type);
+                if (id > 0) return new Named(now, id, new org.json.JSONArray());
+            }
+            String list = title.isEmpty() ? "" : brief("list=1&name=" + Url.enc(title), until);
+            return list == null ? null : new Named(now, 0, AllohaApi.names(list, imdb, year, type));
+        });
+        return n == null ? new Named(0, 0, new org.json.JSONArray()) : n;
+    }
+
+    // null: not asked (no token, no time left, a pause) or no answer about the title.
+    private static String brief(String query, long until) {
+        SharedPreferences p = settings;
+        String token = p == null ? "" : p.getString(TOKEN_KEY, "").trim();
+        long now = System.currentTimeMillis();
+        if (token.isEmpty() || now < namedDown) return null;
+        if (until - now < 1000) { // too slow: the other sources waiting for this title must not ask it all over again
+            namedDown = now + 120_000;
+            return null;
+        }
+        try {
+            String body = api(token, query, (int) Math.min(2500, until - now)).body();
+            if (AllohaApi.answered(body)) return body;
+            Log.w(Main.TAG, "alloha: no Kinopoisk id: refused");
+        } catch (IOException e) {
+            Log.w(Main.TAG, "alloha: no Kinopoisk id: " + e.getClass().getSimpleName());
+        }
+        namedDown = System.currentTimeMillis() + 120_000;
+        return null;
+    }
+
     // Alloha's API, then its mirror when api.alloha.tv can't be reached or answers something that isn't its JSON (a
     // block page): the owner's call, 2026-12-09, not in the plugin. Never logged: the url holds the token.
     private static Answer api(String token, String query) throws IOException {
+        return api(token, query, TIMEOUT);
+    }
+
+    private static volatile long apiDown;
+
+    private static Answer api(String token, String query, int timeout) throws IOException {
         Map<String, String> h = browser("cross-site", "empty", "cors");
         h.put("Accept", "application/json, text/plain, */*");
         try {
-            Answer a = get(AllohaApi.searchUrl(token, query), h);
+            if (System.currentTimeMillis() < apiDown) throw new IOException("down"); // straight to the mirror
+            Answer a = fetch(AllohaApi.searchUrl(token, query), "GET", h, null, timeout);
             if (a.code() == 200 && a.body().startsWith("{")) return a;
             Log.w(Main.TAG, "alloha: api " + a.code() + ", the mirror");
         } catch (IOException e) {
+            if (!Thread.currentThread().isInterrupted() && System.currentTimeMillis() >= apiDown) apiDown = System.currentTimeMillis() + 120_000;
             Log.w(Main.TAG, "alloha: api unreachable, the mirror: " + e.getClass().getSimpleName());
         }
-        return get(AllohaApi.searchUrl(AllohaApi.MIRROR, token, query), h);
+        return fetch(AllohaApi.searchUrl(AllohaApi.MIRROR, token, query), "GET", h, null, timeout);
     }
 
     // kinobox's players list for a query ("" when it fails or refuses): Turbo asks it too.
@@ -1433,15 +1488,17 @@ final class Alloha implements Online.Provider {
     }
 
     private static Answer get(String url, Map<String, String> headers) throws IOException {
-        return fetch(url, "GET", headers, null);
+        return fetch(url, "GET", headers, null, TIMEOUT);
     }
 
     private static Answer post(String url, Map<String, String> headers, byte[] body) throws IOException {
-        return fetch(url, "POST", headers, body);
+        return fetch(url, "POST", headers, body, TIMEOUT);
     }
 
-    private static Answer fetch(String url, String method, Map<String, String> headers, byte[] body) throws IOException {
-        try (Upstream u = ChromeNet.open(method, url, headers, body, 20000)) {
+    private static final int TIMEOUT = 20000;
+
+    private static Answer fetch(String url, String method, Map<String, String> headers, byte[] body, int timeout) throws IOException {
+        try (Upstream u = ChromeNet.open(method, url, headers, body, timeout)) {
             int code = u.code();
             Map<String, String> answer = u.headers();
             try (InputStream in = u.body()) {

@@ -87,7 +87,8 @@ final class Categories {
     // upcoming, genre or comedy rows with genres set). Every request carries with_genres=16. Its keyword row (a shuffle
     // of keyword lists) and the shuffled order of the year rows are left out, as for Movies and Series.
     private static List<Cat> cartoons(int year) {
-        String g = "&with_genres=16", d = "primary_release_date";
+        // shows.js ANIME_KW: TMDB's keyword «anime» is left out of every Cartoons request (the owner's call, 2026-12-18)
+        String g = "&with_genres=16&without_keywords=" + ANIME_KW, d = "primary_release_date";
         String back = "&" + d + ".lte=" + (year - 2) + "-12-31&" + d + ".gte=" + (year - 7) + "-01-01";
         List<Cat> out = new ArrayList<>();
         out.add(new Cat("Watching now", "discover/movie", "&with_release_type=1" + g, false, false));
@@ -98,7 +99,30 @@ final class Categories {
             out.add(new Cat(BEST[i], "discover/movie", "&" + d + ".gte=" + YEARS[i] + "-01-01&" + d + ".lte=" + (YEARS[i] + 5)
                 + "-12-31" + g, false, false));
         }
+        // shows.js ContentRows.call, lx_cartoons: animated series (LampaX's Cartoons were films only), after the 1st, 2nd and
+        // 3rd film rows, no Japanese titles
+        String s = "&with_genres=16&without_keywords=" + ANIME_KW + "&without_original_language=ja";
+        String[][] series = {{"Cartoon series: popular", "&sort_by=popularity.desc"},
+            {"Cartoon series: new", "&sort_by=popularity.desc&first_air_date.gte=" + (year - 1) + "-01-01"},
+            {"Cartoon series: highly rated", "&sort_by=vote_average.desc&vote_count.gte=300"}};
+        for (int i = 0; i < series.length; i++) {
+            out.add(Math.min(out.size(), 1 + i * 2), new Cat(series[i][0], "discover/tv", series[i][1] + s, true, false));
+        }
         return out;
+    }
+
+    static final String ANIME_KW = "210024";
+
+    // A TMDB list answer without its Japanese titles (original_language ja), as Cartoons' rows drop them (shows.js).
+    static String noJapanese(String body) throws org.json.JSONException {
+        org.json.JSONObject o = new org.json.JSONObject(body);
+        org.json.JSONArray a = o.optJSONArray("results"), kept = new org.json.JSONArray();
+        for (int i = 0; a != null && i < a.length(); i++) {
+            org.json.JSONObject r = a.optJSONObject(i);
+            if (r != null && !"ja".equals(r.optString("original_language"))) kept.put(r);
+        }
+        if (a != null) o.put("results", kept);
+        return o.toString();
     }
 
     private static final int[] YEARS = {2000, 2010, 2015};
@@ -166,6 +190,52 @@ final class Categories {
         }
         if (a != null) o.put("results", kept);
         return o.toString();
+    }
+
+    // The rows Lampa adds to every section page (the owner's call, 2026-12-18; plugin/shows.js, ContentRows.call): the
+    // ones from your own data, not TMDB; Section fills them from /mine (Continue browsing, What's new), after the filter below.
+    static final String CONTINUE = "mine:continue", RELEASES = "mine:releases";
+
+    static List<Cat> shared() {
+        return List.of(new Cat("Continue browsing", CONTINUE, "", false, true), new Cat("Recent episode releases", RELEASES, "", false, true));
+    }
+
+    static boolean isShared(Cat c) {
+        return c.path().equals(CONTINUE) || c.path().equals(RELEASES);
+    }
+
+    // What a section keeps of a shared row (plugin/shows.js, the `line` listener): Movies films, Series series; Anime
+    // Japanese animation (Shikimori.isAnime), Cartoons animation that is not Japanese; Movies and Series drop animation
+    // when `plain` is on. null facts (TMDB did not answer): kept where nothing needs them, else dropped.
+    record Facts(boolean animation, boolean japanese) {}
+
+    static boolean needsFacts(String kind, boolean plain) {
+        return kind.equals("anime") || kind.equals("cartoons") || plain(kind, plain);
+    }
+
+    static boolean keeps(String kind, boolean plain, String type, Facts f) {
+        switch (kind) {
+            case "movie": if (!type.equals("movie")) return false; break;
+            case "tv": if (!type.equals("tv")) return false; break;
+            default: break;
+        }
+        if (kind.equals("anime")) return f != null && f.animation() && f.japanese();
+        if (kind.equals("cartoons")) return f != null && f.animation() && !f.japanese();
+        return f == null || !plain(kind, plain) || !f.animation();
+    }
+
+    // A TMDB details answer's facts: genre 16 and original_language ja.
+    static Facts facts(String details) throws org.json.JSONException {
+        org.json.JSONObject o = new org.json.JSONObject(details);
+        org.json.JSONArray g = o.optJSONArray("genres");
+        boolean drawn = false;
+        for (int i = 0; g != null && i < g.length(); i++) drawn |= g.optJSONObject(i) != null && g.optJSONObject(i).optInt("id") == 16;
+        return new Facts(drawn, "ja".equals(o.optString("original_language")));
+    }
+
+    // A card the worker or the device flagged anime is known to be both (Shikimori.flag: ja and genre 16).
+    static Facts known(Home.Card c) {
+        return Boolean.TRUE.equals(c.anime()) ? new Facts(true, true) : null;
     }
 
     // Home's rows that are one TMDB list (Workerless.HOME_ROWS) have a More; the others (Netflix, For you...) have none.

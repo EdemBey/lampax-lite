@@ -1,6 +1,7 @@
 package local.lampanative;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -65,6 +66,18 @@ class TorBoxRowsTest {
         assert !c.getBoolean("enableTorrent") : "with a key: TorBox's links";
         JSONObject none = new JSONObject(new String(java.util.Base64.getDecoder().decode(TorBoxRows.cometConfig("")), java.nio.charset.StandardCharsets.UTF_8));
         assert none.getBoolean("enableTorrent") && none.getJSONArray("debridServices").length() == 0 : "no key: plain torrents";
+    }
+
+    // Comet without a key, as it answered for tt52720249:1:2 (2026-12-16): "filename" is the release's title, not the file's.
+    void testCometTitleIsNoFileName() throws Exception {
+        String title = "Lux [01x01-05 of 08] (2026) WEBRip 1080p", file = "Lux.S01.E02.2026.WEB-DL.1080p.mkv";
+        List<TorBoxRows.Entry> comet = TorBoxRows.cometEntries(new JSONArray("[{\"name\": \"Comet 1080p\", \"description\": \"\uD83D\uDCC4 "
+            + title + "\\n\uD83D\uDCBE 1.0 GB \uD83D\uDD0E Comet|Rutor\", \"behaviorHints\": {\"filename\": \"" + title
+            + "\"}, \"infoHash\": \"" + A + "\", \"fileIdx\": 4}]"));
+        assert comet.get(0).filename().isEmpty() && comet.get(0).title().equals(title) && comet.get(0).fileIdx() == 4 : comet;
+        TorBoxRows.Entry tio = new TorBoxRows.Entry(A, 4, title, List.of(), "1.03 GB", 9, "Rutor", List.of("RU"), 1.03e9, false, file, "", "", "");
+        assert TorBoxRows.merge(List.of(tio), comet).get(0).filename().equals(file)
+            : "Torrentio's file name stays: DDD starts a pack at torrent://<hash>/<index>/<that name>, else at its first file";
     }
 
     void testDedupe() {
@@ -132,6 +145,42 @@ class TorBoxRowsTest {
         assert !hit.apply("Show.S01E02.mkv", new int[] {0, 2});
     }
 
+    // In a pack, the most specific pattern wins across all the files; "Season 2" is not episode 2; "02.mkv" is episode 2,
+    // "020" and "02.5" are not
+    void testMatchEpisodeInAPack() {
+        java.util.function.BiFunction<String[], int[], Integer> idOf = (names, se) -> {
+            List<TorBoxRows.TFile> f = new java.util.ArrayList<>();
+            for (int i = 0; i < names.length; i++) f.add(new TorBoxRows.TFile(i + 1, "d/" + names[i], "", 1));
+            TorBoxRows.TFile m = TorBoxRows.matchEpisode(f, se[0], se[1]);
+            return m == null ? null : m.id();
+        };
+        String[] anime = {"[G] Show Season 2 - 01.mkv", "[G] Show Season 2 - 02.mkv", "[G] Show Season 2 - 03.mkv"};
+        assert idOf.apply(anime, new int[] {2, 2}) == 2 : "the 2 of Season 2 is not the episode";
+        assert idOf.apply(anime, new int[] {2, 1}) == 1;
+        assert idOf.apply(new String[] {"Show - 01.mkv", "Show - 02.mkv"}, new int[] {1, 2}) == 2 : "a number before the extension";
+        assert idOf.apply(new String[] {"Show - 020.mkv", "Show - 02.5.mkv", "Show - 02.mkv"}, new int[] {1, 2}) == 3;
+        assert idOf.apply(new String[] {"Show - 02 - extra.mkv", "Show.S01E02.mkv"}, new int[] {1, 2}) == 2 : "SxxEyy beats a bare number";
+        assert idOf.apply(new String[] {"[Grp] Show - 02 [1080p].mkv", "Extras/NCOP 02.mkv"}, new int[] {1, 2}) == 1 : "the episode, not the opening";
+        assert idOf.apply(new String[] {"[E] Slime 2nd Season - 01 [1080p].mkv", "[E] Slime 2nd Season - 02 [1080p].mkv"}, new int[] {2, 2}) == 2
+            : "the episode after a season word and a dash";
+        assert idOf.apply(new String[] {"[G] Show - 01v2.mkv", "[G] Show - 02v2.mkv"}, new int[] {1, 2}) == 2 : "a v2 re-release";
+        // the file's own folder names its season: another season's 02 is not this one's
+        java.util.function.BiFunction<String[], int[], Integer> pathOf = (paths, se) -> {
+            List<TorBoxRows.TFile> f = new java.util.ArrayList<>();
+            for (int i = 0; i < paths.length; i++) f.add(new TorBoxRows.TFile(i + 1, paths[i], "", 1));
+            TorBoxRows.TFile m = TorBoxRows.matchEpisode(f, se[0], se[1]);
+            return m == null ? null : m.id();
+        };
+        String[] seasons = {"Show/Season 1/02.mkv", "Show/Season 2/02.mkv"};
+        assert pathOf.apply(seasons, new int[] {2, 2}) == 2 : "Season 2's folder";
+        assert pathOf.apply(seasons, new int[] {1, 2}) == 1;
+        assert pathOf.apply(seasons, new int[] {3, 2}) == null : "no folder of season 3";
+        assert pathOf.apply(new String[] {"Show/S01/02.mkv", "Show/2 сезон/02.mkv"}, new int[] {2, 2}) == 2;
+        assert pathOf.apply(new String[] {"Show.S01-S03/02.mkv"}, new int[] {2, 2}) == 1 : "a folder of several seasons names none";
+        assert pathOf.apply(new String[] {"Show.S01-04/Show.S03E04.mkv", "Show.S01-04/Show.S03E05.mkv"}, new int[] {3, 5}) == 2 : "one root folder filters nothing";
+        assert pathOf.apply(new String[] {"Show S2/Show S2 - 01.mkv", "Show S2/Show S2 - 02.mkv"}, new int[] {1, 2}) == 2 : "a sequel the card numbers as season 1";
+    }
+
     void testEpisodePick() {
         List<TorBoxRows.TFile> f = pack();
         assert TorBoxRows.pickEpisode(f, 1, 2, "").id() == 1 : "the episode asked for, not the biggest";
@@ -189,5 +238,86 @@ class TorBoxRowsTest {
         assert TorBoxRows.parserQuery("", "Одесса", "2026").equals("Одесса 2026");
         assert TorBoxRows.parserQuery("", "Одесса", "").equals("Одесса");
         assert TorBoxRows.parserQuery("", "", "").isEmpty();
+    }
+
+    static TorBoxRows.Entry ep(String hash, String title, String tracker, int seeders) {
+        return new TorBoxRows.Entry(hash, 0, title, List.of(), "", seeders, tracker, List.of(), 0, false, "", "", "", "");
+    }
+
+    void testSameRelease() {
+        String e9 = "[Cytox] The Apothecary Diaries S03E09 1080p CR WEBRip Dual-Audio DDP 2.0 x265 | Kusuriya no Hitorigoto 3rd Season";
+        assert TorBoxRows.release(e9).equals(TorBoxRows.release(e9.replace("S03E09", "S03E10")));
+        assert !TorBoxRows.release(e9).equals(TorBoxRows.release(e9.replace("S03E09", "S04E10"))) : "another season";
+        assert !TorBoxRows.release(e9).equals(TorBoxRows.release(e9.replace("Cytox", "AnoZu"))) : "another group";
+        assert !TorBoxRows.release(e9).equals(TorBoxRows.release(e9.replace("x265", "H.264"))) : "another encode";
+        assert TorBoxRows.release("Show S01 1080p").isEmpty() : "no episode named: nothing to follow";
+        String t = "The.Apothecary.Diaries.S03E09.Problems.Accumulate.1080p.CR.WEB-DL.JPN.AAC2.0.H.264.MSubs-ToonsHub";
+        assert TorBoxRows.release(t).equals(TorBoxRows.release("The.Apothecary.Diaries.S03E10.A.New.Name.1080p.CR.WEB-DL.JPN.AAC2.0.H.264.MSubs-ToonsHub"))
+            : "an episode's own title between the number and the resolution is not the release";
+    }
+
+    void testNextOfRelease() {
+        String e9 = "[Cytox] The Apothecary Diaries S03E09 1080p x265";
+        List<TorBoxRows.Entry> e10 = List.of(
+            ep(B, "[AnoZu] The Apothecary Diaries S03E10 1080p x265", "NyaaSi", 900),
+            ep(A, "[Cytox] The Apothecary Diaries S03E10 1080p x265", "NyaaSi", 300),
+            ep("2222222222222222222222222222222222222222", "[Cytox] The Apothecary Diaries S03E10 1080p x265", "NyaaSi", 50),
+            ep("3333333333333333333333333333333333333333", "[Cytox] The Apothecary Diaries S03E10 1080p x265", "nekoBT", 999));
+        assert TorBoxRows.sameRelease(e10, e9).hash().startsWith("3333") : "same release, the most seeded, on any tracker";
+        assert TorBoxRows.sameRelease(e10.subList(0, 1), e9) == null;
+        assert TorBoxRows.sameRelease(e10, "Show S01 1080p") == null;
+    }
+
+    static TorBoxRows.Known k(int n) {
+        return new TorBoxRows.Known(n, String.format("%040x", n + 100), 0, "Show S03E0" + n + ".mkv");
+    }
+
+    void testSideEndsAtFirstMissingOrChosen() {
+        // E5 is the chosen one: before it E4, E3 have the release, E2 has not; after it E6 has, E7 is its own torrent again
+        java.util.function.IntFunction<TorBoxRows.Known> at = n -> n == 2 || n == 8 ? null : n == 7 ? new TorBoxRows.Known(7, A, 0, "x") : k(n);
+        List<TorBoxRows.Known> back = TorBoxRows.side(TorBoxRows.before(5), at, A);
+        assert back.stream().map(TorBoxRows.Known::episode).toList().equals(List.of(4, 3)) : back;
+        List<TorBoxRows.Known> ahead = TorBoxRows.side(TorBoxRows.after(5, 9), at, A);
+        assert ahead.stream().map(TorBoxRows.Known::episode).toList().equals(List.of(6)) : "the chosen hash ends the side: " + ahead;
+        assert TorBoxRows.after(9, 9).isEmpty() : "nothing aired after the last";
+        assert TorBoxRows.before(1).isEmpty();
+    }
+
+    void testLastAired() {
+        // aired: E1-E9 of season 3, then season 4 begins
+        java.util.function.Function<Integer, int[]> next = e -> e < 9 ? new int[] {3, e + 1} : new int[] {4, 1};
+        assert TorBoxRows.lastAired(3, 4, next) == 9;
+        assert TorBoxRows.lastAired(3, 9, next) == 9 : "the season's end, not the next season's";
+        assert TorBoxRows.lastAired(3, 9, e -> null) == 9 : "nothing known after it";
+    }
+
+    void testMemoryAsksOnlyWhatIsNotFound() {
+        String title = "[Cytox] The Apothecary Diaries S03E09 1080p x265";
+        String key = TorBoxRows.memoryKey("tt26743760", 3, title);
+        assert key.equals(TorBoxRows.memoryKey("tt26743760", 3, title.replace("S03E09", "S03E04"))) : "one key for the release";
+        assert !key.equals(TorBoxRows.memoryKey("tt26743760", 3, title.replace("Cytox", "AnoZu")));
+        Map<Integer, TorBoxRows.Known> kept = Map.of(4, k(4), 6, k(6));
+        assert TorBoxRows.unknown(List.of(8, 7, 6, 5, 4, 3), kept).equals(List.of(8, 7, 5, 3));
+        assert TorBoxRows.unknown(List.of(1, 2), null).equals(List.of(1, 2));
+        TorBoxRows.Entry e = ep(A.toUpperCase(), title, "NyaaSi", 1);
+        assert TorBoxRows.known(9, e).hash().equals(A) : "hashes kept lower case";
+    }
+
+    void testCachedRunStopsAtFirstUncached() {
+        List<TorBoxRows.Known> side = List.of(k(4), k(3), k(2));
+        assert TorBoxRows.cachedRun(side, Set.of(k(4).hash(), k(2).hash())).equals(List.of(k(4))) : "E3 uncached ends it before E2";
+        assert TorBoxRows.cachedRun(side, null).isEmpty() : "TorBox did not say: no list";
+    }
+
+    void testLazyUrlKeepsNoKeyAndRoundTrips() {
+        String name = "[Cytox] The Apothecary Diaries S03E09 1080p/x.mkv";
+        String u = TorBoxRows.lazyUrl("http://127.0.0.1:5000", A, name, 3, 9);
+        assert u.startsWith("http://127.0.0.1:5000/torbox/" + A + "/") && u.endsWith("?s=3&e=9") : u;
+        assert !u.contains(" ") && !u.substring(30).contains("[") : u;
+        String path = u.substring("http://127.0.0.1:5000".length(), u.indexOf('?'));
+        String[] back = TorBoxRows.lazyPath(path);
+        assert back != null && back[0].equals(A) && back[1].equals(name) : "name with a slash and brackets back";
+        assert TorBoxRows.lazyPath("/torbox/zz/a.mkv") == null && TorBoxRows.lazyPath("/turbo/stream.m3u8") == null;
+        assert TorBoxRows.lazyUrl("http://h", A, "", 3, 9).contains("/S3E9?") : "no name: the episode's";
     }
 }

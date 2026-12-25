@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
@@ -217,6 +218,10 @@ final class TorBoxRows {
             st.put("title", d[0].replaceFirst("^\uD83D\uDCC4\\s*", "")
                 + "\n\uD83D\uDC64 0 \uD83D\uDCBE " + size + " \u2699\uFE0F " + tracker + "\n" + flags + rest);
             if (text(st, "name").contains("\u2B07")) st.remove("url");
+            // without a key its "filename" is the release's title: no file's name, and over Torrentio's real one it made
+            // DDD's start address match nothing, so a pack began at its first episode
+            JSONObject hints = st.optJSONObject("behaviorHints");
+            if (hints != null && !VIDEO.matcher(text(hints, "filename")).find()) hints.remove("filename");
         }
         return entries(streams);
     }
@@ -465,13 +470,44 @@ final class TorBoxRows {
             Pattern.compile("\\b0?" + season + "x0?" + episode + "\\b", Pattern.CASE_INSENSITIVE),
             Pattern.compile("(?:серия|эпизод)[\\s._-]*0?" + episode + "(?!\\d)", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE),
             Pattern.compile("\\b0?" + episode + "\\s*(?:серия|эпизод)", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE),
-            Pattern.compile("(?:^|" + sep + ")0?" + episode + "(?![\\d.,])(?:" + sep + "|$)", Pattern.CASE_INSENSITIVE),
+            // a bare number, not the season's ("Season 2 - 01"), not 2.0, 02.5 or 1080/x265; "02.mkv" and "02v2" are episode 2
+            Pattern.compile("(?:^|" + sep + ")0?" + episode + "(?:v\\d)?(?!\\d|[.,]\\d)(?:" + sep + "|$)", Pattern.CASE_INSENSITIVE),
         };
-        for (TFile f : files) {
-            String base = f.name().substring(f.name().lastIndexOf('/') + 1);
-            for (Pattern p : patterns) if (p.matcher(base).find()) return f;
+        Pattern seasonWord = Pattern.compile("(?:season|сезон)[\\s._]*\\d+", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+        // folders tell seasons apart only when the pack has several ("Season 1/", "Season 2/"): one root folder ("S2",
+        // "S01-04") filters nothing, its numbering may not be the card's
+        Set<Integer> folders = new HashSet<>();
+        for (TFile f : files) folders.add(folderSeason(f.name()));
+        boolean byFolder = folders.size() > 1;
+        // the most specific pattern across all the files: a later S01E02 beats an earlier bare 02
+        for (int i = 0; i < patterns.length; i++) {
+            for (TFile f : files) {
+                int folder = folderSeason(f.name());
+                if (byFolder && folder != 0 && folder != season) continue; // "Season 1/02.mkv" is not season 2's
+                String base = f.name().substring(f.name().lastIndexOf('/') + 1);
+                if (i == patterns.length - 1) base = seasonWord.matcher(base).replaceAll(" ");
+                if (patterns[i].matcher(base).find()) return f;
+            }
         }
         return null;
+    }
+
+    private static final Pattern FOLDER_SEASON = Pattern.compile(
+        "(?:^|[^a-zа-яё0-9])(?:season|сезон|s)[\\s._-]*(\\d{1,3})(?!\\d)|(?:^|[^a-zа-яё0-9])(\\d{1,3})[\\s._-]*(?:season|сезон)",
+        Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    // The season a file's own folder names ("Season 2/", "S02/", "2 сезон/"); 0: none, or several ("S01-S03/")
+    static int folderSeason(String path) {
+        int slash = path.lastIndexOf('/');
+        if (slash < 0) return 0;
+        Matcher m = FOLDER_SEASON.matcher(path.substring(path.lastIndexOf('/', slash - 1) + 1, slash));
+        int found = 0;
+        while (m.find()) {
+            int n = Integer.parseInt(m.group(1) != null ? m.group(1) : m.group(2));
+            if (found != 0 && found != n) return 0;
+            found = n;
+        }
+        return found;
     }
 
     // An episode's file (plugin: selectFile): the one the season and episode name, else Torrentio's wanted file name; a
@@ -505,6 +541,121 @@ final class TorBoxRows {
         return List.of();
     }
 
+
+    // ---- one release's next episodes (the owner's call, 2026-12-16; the plugin has none): a group that puts each episode
+    // out as its own torrent names them all alike but for the number, "[Cytox] … S03E09 1080p … x265" then "S03E10"
+
+    private static final Pattern EPISODE_AT = Pattern.compile("(?i)\\bS(\\d{1,2})E\\d{1,4}\\b");
+
+    // A release's name without its episode: the number, and an episode's own title up to the resolution
+    // ("S03E09.Problems.Accumulate.1080p"), dropped, the season kept, separators folded; "" when it names no episode.
+    static String release(String title) {
+        Matcher m = EPISODE_AT.matcher(title);
+        if (!m.find()) return "";
+        String rest = title.substring(m.end()).replaceFirst("(?i)^.*?(?=\\b\\d{3,4}p\\b)", "");
+        return (title.substring(0, m.start()) + " s" + Integer.parseInt(m.group(1)) + "e " + rest)
+            .toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
+    }
+
+    // Among another episode's rows, the one of the same release as title; the most seeded of several; null when none.
+    // Not by tracker: Cytox's S03E07 is on nekoBT, E08 and E09 on NyaaSi.
+    static Entry sameRelease(List<Entry> rows, String title) {
+        String want = release(title);
+        if (want.isEmpty()) return null;
+        Entry best = null;
+        for (Entry e : rows) {
+            if (release(e.title()).equals(want) && (best == null || e.seeders() > best.seeders())) best = e;
+        }
+        return best;
+    }
+
+    // ---- one release's other episodes (the owner's call, 2026-12-16): found, remembered, played as a playlist
+
+    // An episode of the release found: its torrent, Torrentio's file in it and the file's name.
+    record Known(int episode, String hash, int fileIdx, String name) {}
+
+    static Known known(int episode, Entry e) {
+        return new Known(episode, e.hash().toLowerCase(Locale.ROOT), e.fileIdx(), e.filename());
+    }
+
+    // Found releases kept for the run: a repeat play asks only the episodes not found yet. Key: memoryKey.
+    static final Map<String, Map<Integer, Known>> MEMORY = new ConcurrentHashMap<>();
+
+    static String memoryKey(String imdb, int season, String title) {
+        return imdb + "|" + season + "|" + release(title);
+    }
+
+    // One side's episodes from the chosen one out, in the order of `order`: while `at` finds the release (null: it has none,
+    // or did not answer in time). The chosen torrent's own hash ends a side too (a two-episode release listed under its
+    // second).
+    static List<Known> side(List<Integer> order, IntFunction<Known> at, String chosenHash) {
+        List<Known> out = new ArrayList<>();
+        for (int n : order) {
+            Known k = at.apply(n);
+            if (k == null || k.hash().equalsIgnoreCase(chosenHash)) break;
+            out.add(k);
+        }
+        return out;
+    }
+
+    // The episodes of `order` not in memory yet: the only ones Torrentio is asked about
+    static List<Integer> unknown(List<Integer> order, Map<Integer, Known> memory) {
+        List<Integer> out = new ArrayList<>();
+        for (int n : order) if (memory == null || !memory.containsKey(n)) out.add(n);
+        return out;
+    }
+
+    // The episodes before this one, nearest first
+    static List<Integer> before(int episode) {
+        List<Integer> out = new ArrayList<>();
+        for (int n = episode - 1; n >= 1; n--) out.add(n);
+        return out;
+    }
+
+    // The episodes after this one up to the last aired
+    static List<Integer> after(int episode, int lastAired) {
+        List<Integer> out = new ArrayList<>();
+        for (int n = episode + 1; n <= lastAired; n++) out.add(n);
+        return out;
+    }
+
+    // The season's last aired episode from `episode` on; next(e) is the aired episode after e as {season, episode} or null.
+    static int lastAired(int season, int episode, Function<Integer, int[]> next) {
+        int e = episode;
+        for (int guard = 0; guard < 1000; guard++) {
+            int[] n = next.apply(e);
+            if (n == null || n[0] != season) break;
+            e = n[1];
+        }
+        return e;
+    }
+
+    // A side from the chosen one out while TorBox has each cached: the first it lacks ends the side (a start would begin
+    // a download in the account). has null (it could not say): none.
+    static List<Known> cachedRun(List<Known> side, Set<String> has) {
+        List<Known> out = new ArrayList<>();
+        for (Known k : side) {
+            if (has == null || !has.contains(k.hash())) break;
+            out.add(k);
+        }
+        return out;
+    }
+
+    // The player's address for an item of the playlist, served by the app's own proxy and resolved only when asked (the
+    // TorBox key never goes in it): <base>/torbox/<hash>/<file name>?s=&e=
+    static String lazyUrl(String base, String hash, String name, int season, int episode) {
+        return base + "/torbox/" + hash + "/" + Web.encodeURIComponent(name.isEmpty() ? "S" + season + "E" + episode : name)
+            + "?s=" + season + "&e=" + episode;
+    }
+
+    // lazyUrl's path back: {hash, file name}; null for another path or a hash that isn't one.
+    static String[] lazyPath(String path) {
+        if (path == null || !path.startsWith("/torbox/")) return null;
+        String rest = path.substring("/torbox/".length());
+        if (rest.length() < 42 || rest.charAt(40) != '/' || !HEX.matcher(rest.substring(0, 40)).matches()) return null;
+        String name = Web.decodeComponent(rest.substring(41));
+        return name == null ? null : new String[] {rest.substring(0, 40), name};
+    }
 
     // ---- an OVA's torrents by Kitsu (the owner's call, 2026-12-07: torbox-lampa-plugin.js asks by IMDb id only, and an OVA
     // has none; Torrentio knows anime by Kitsu's id, which Kitsu gives for the OVA's MAL id)

@@ -116,7 +116,10 @@ final class LegacyTls {
             } else {
                 KeyStore system = KeyStore.getInstance("AndroidCAStore");
                 system.load(null);
-                for (String a : Collections.list(system.aliases())) roots.setCertificateEntry(a, system.getCertificate(a));
+                // the system's roots only: AndroidCAStore lists the user's ("user:…") too, which apps targeting 24+ don't trust on 7.0
+                for (String a : Collections.list(system.aliases())) {
+                    if (a.startsWith("system:")) roots.setCertificateEntry(a, system.getCertificate(a));
+                }
                 roots.setCertificateEntry("isrg-root-x1", f.generateCertificate(new ByteArrayInputStream(missingRoot())));
             }
             TrustManagerFactory tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());

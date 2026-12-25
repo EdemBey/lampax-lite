@@ -61,10 +61,15 @@ final class MenuScreens extends Main.Part {
     }
 
     void more(Categories.Cat c, String title, String line, View from, boolean plain) {
+        more(c, title, line, from, plain, false);
+    }
+
+    void more(Categories.Cat c, String title, String line, View from, boolean plain, boolean noJa) {
         if (m.page == null) m.openPage(from); // from Home; over a section page it is one more level
         Discover d = new Discover(m, title, line, c::keyed, c.tv());
         d.mixed = c.mixed();
         d.plain = plain;
+        d.noJa = noJa;
         d.show();
     }
 
@@ -279,10 +284,10 @@ final class MenuScreens extends Main.Part {
         more[0].run();
     }
 
-    // CUB's collections are Russian only: in English they are Trakt's (TraktRows, the owner's ask), unless
+    // CUB's collections are Russian only (Lampa shows them in Ukrainian and Belarusian too): in English they are Trakt's (TraktRows, the owner's ask), unless
     // Settings → Collections chose one (the owner's ask: either source in either language).
     static boolean traktCollections() {
-        return MenuLists.trakt(Prefs.text("collections_source"), Lang.ru());
+        return MenuLists.trakt(Prefs.text("collections_source"), !Lang.en());
     }
 
     // ---- Filter ----

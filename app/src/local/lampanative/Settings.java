@@ -66,7 +66,7 @@ final class Settings extends Main.Part {
     // Reference's .settings: the sheet lists folders; OK opens one in the same sheet (rebuilt: it is built when opened),
     // Back goes up one level, then closes. at: a row (its folder opens, focused on it) or a folder (the list, on it).
     static final String[][] FOLDERS = {
-        {"Interface", "Interface language", "Where to watch", "Hide anime and cartoons in Movies and Series", "Collections"}, // LampaX Lite: no look settings
+        {"Interface", "Interface language", "Where to watch", "Hide anime and cartoons in Movies and Series", "Block LGBT content", "Collections"}, // LampaX Lite: no look settings
         {"Player", "Default video quality", "Play picks", "Playlist size", "Reset default player", "Audio languages"},
         {"Sources", "HDrezka", "Mirror for HDrezka", "Cookie for HDrezka", "Show Premium voices", "Fix video stream for HDrezka",
             "Proxy video stream (Ukr)", "Proxy server for HDrezka (Ukr)", "Prefer stream over HTTP", "Prefer MP4 stream",
@@ -178,6 +178,11 @@ final class Settings extends Main.Part {
         setting(list, help, "Hide anime and cartoons in Movies and Series", m.settings().getBoolean(Categories.PLAIN, Categories.plainByDefault) ? "On" : "Off",
             "", v -> { // the owner's call, 2026-12-14
                 m.settings().edit().putBoolean(Categories.PLAIN, !m.settings().getBoolean(Categories.PLAIN, Categories.plainByDefault)).apply();
+                again();
+            });
+        setting(list, help, "Block LGBT content", Prefs.flag(LgbtBlock.KEY, false) ? "On" : "Off", "Lampa's setting: a title on CUB's LGBT list, or "
+            + "tagged so, shows a notice instead of its page.", v -> {
+                m.settings().edit().putBoolean(LgbtBlock.KEY, !Prefs.flag(LgbtBlock.KEY, false)).apply();
                 again();
             });
         setting(list, help, "Collections", MenuScreens.traktCollections() ? "Trakt" : "CUB",
@@ -335,7 +340,8 @@ final class Settings extends Main.Part {
         LinearLayout about = setting(list, help, "About", m.updater.version(), Lang.t("LampaX is unofficial: not made by or affiliated with "
             + "Lampa or CUB. This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise "
             + "approved by TMDB. Where to watch: JustWatch.")
-            + (m.updater.byHand() ? Lang.t(" Made by hand: it isn't updated from here (README, Updating).") : ""), v -> { });
+            + (m.updater.byHand() ? Lang.t(" Made by hand: it isn't updated from here (README, Updating).")
+            : Lang.t(" OK checks for an update now.")), v -> m.updater.check(true));
 
         if (sheetPage != null) { // its own line between the version and the notice: beside the text it read as a bar
             View logo = new View(m);

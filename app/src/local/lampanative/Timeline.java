@@ -111,23 +111,18 @@ final class Timeline {
         if (s <= 0) return null;
         int m = Math.max(1, (s + 30) / 60);
         String t = m < 60 ? m + "m" : m / 60 + "h" + (m % 60 > 0 ? " " + m % 60 + "m" : "");
-        return Lang.f("{t} left", "t", shownDuration(t));
-    }
-
-    // "1h 7m" as Lampa writes a duration in Russian (time_h, time_m); English as is.
-    private static String shownDuration(String t) {
-        return Lang.ru() ? t.replace("h", " ч.").replace("m", " м.") : t;
+        return Lang.f("{t} left", "t", Lang.duration(t));
     }
 
     // A series' Home line from LocalMine or the worker ("S3 E5 · up next", "S3 E5 · 12m left") in the interface language;
     // the English one is what Cub.episode reads, so it is only changed where it is drawn.
     static String nextShown(String next) {
-        if (!Lang.ru() || next == null) return next;
+        if (Lang.en() || next == null) return next;
         java.util.regex.Matcher x = java.util.regex.Pattern.compile("S(\\d+) E(\\d+)(?: · (.*))?").matcher(next);
         if (!x.matches()) return next;
         String head = Lang.t("S") + x.group(1) + " " + Lang.t("E") + x.group(2), rest = x.group(3);
         if (rest == null) return head;
-        if (rest.endsWith(" left")) return head + " · " + Lang.f("{t} left", "t", shownDuration(rest.substring(0, rest.length() - 5)));
+        if (rest.endsWith(" left")) return head + " · " + Lang.f("{t} left", "t", Lang.duration(rest.substring(0, rest.length() - 5)));
         return head + " · " + Lang.t(rest);
     }
 
@@ -332,8 +327,13 @@ final class Timeline {
         }
     }
 
-    /** An episode of DDD's playlist: the address of its file in the torrent played. */
-    record Episode(int season, int episode, String key, String name, String url) {}
+    /** An episode of DDD's playlist: the address of its file in the torrent played. hash: its own torrent when it is
+     *  another than the one played (the same release's next episode, TorBoxDirect.following); "" the same. */
+    record Episode(int season, int episode, String key, String name, String url, String hash) {
+        Episode(int season, int episode, String key, String name, String url) {
+            this(season, episode, key, name, url, "");
+        }
+    }
 
     static Link link(int code, String body) {
         try {
@@ -343,7 +343,7 @@ final class Timeline {
                 List<Episode> list = new ArrayList<>();
                 for (int i = 0; a != null && i < a.length(); i++) {
                     JSONArray e = a.getJSONArray(i);
-                    list.add(new Episode(e.getInt(0), e.getInt(1), e.getString(2), e.getString(3), e.getString(4)));
+                    list.add(new Episode(e.getInt(0), e.getInt(1), e.getString(2), e.getString(3), e.getString(4), e.optString(5, "")));
                 }
                 return new Link(o.getString("url"), startMs(o.getLong("time"), o.getInt("percent")), null, list);
             }
@@ -361,6 +361,12 @@ final class Timeline {
 
     /** What DDD is playing and where it started (ms): kept across process death (DDD playing 4K may get us killed). */
     // playlist: DDD's episodes, this one first (empty: one file). DDD answers with the address it stopped on.
+    // A series episode (season, episode > 0) whose link is a torrent: a magnet, or a torbox:/torrent: one
+    static boolean episodeInTorrent(String url, Timeline.Playing p) {
+        return p != null && p.season() > 0 && p.episode() > 0 && url != null
+            && (url.startsWith("magnet:") || url.startsWith("torbox:") || url.startsWith("torrent:"));
+    }
+
     record Playing(String key, String card, int season, int episode, long startMs, List<Episode> playlist) {
         Playing(String key, String card, int season, int episode, long startMs) {
             this(key, card, season, episode, startMs, List.of());
@@ -369,7 +375,7 @@ final class Timeline {
         // the same with each episode's address changed by to (PlayProxy.relay)
         Playing moved(java.util.function.UnaryOperator<String> to) {
             List<Episode> list = new ArrayList<>();
-            for (Episode e : playlist) list.add(new Episode(e.season(), e.episode(), e.key(), e.name(), to.apply(e.url())));
+            for (Episode e : playlist) list.add(new Episode(e.season(), e.episode(), e.key(), e.name(), to.apply(e.url()), e.hash()));
             return new Playing(key, card, season, episode, startMs, list);
         }
 
@@ -377,7 +383,7 @@ final class Timeline {
             List<String> a = new ArrayList<>(List.of(key, card, String.valueOf(season), String.valueOf(episode),
                 String.valueOf(startMs)));
             for (Episode e : playlist) a.addAll(List.of(String.valueOf(e.season()), String.valueOf(e.episode()), e.key(),
-                e.name(), e.url()));
+                e.name(), e.url(), e.hash()));
             return a.toArray(new String[0]);
         }
 
@@ -387,8 +393,8 @@ final class Timeline {
             if (a == null || a.length < 5) return null;
             try {
                 List<Episode> list = new ArrayList<>();
-                for (int i = 5; i + 4 < a.length; i += 5) {
-                    list.add(new Episode(Integer.parseInt(a[i]), Integer.parseInt(a[i + 1]), a[i + 2], a[i + 3], a[i + 4]));
+                for (int i = 5; i + 5 < a.length; i += 6) {
+                    list.add(new Episode(Integer.parseInt(a[i]), Integer.parseInt(a[i + 1]), a[i + 2], a[i + 3], a[i + 4], a[i + 5]));
                 }
                 return new Playing(a[0], a[1], Integer.parseInt(a[2]), Integer.parseInt(a[3]), Long.parseLong(a[4]), list);
             } catch (NumberFormatException e) {

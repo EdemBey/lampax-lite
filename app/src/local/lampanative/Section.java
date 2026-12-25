@@ -37,14 +37,15 @@ final class Section extends Main.Part {
     private LinearLayout column;
     private View level;
     private Billboard board;
-    private int next, rows, rowFocus;
+    private int next, rows, rowFocus, top; // top: the row at the top of the screen (a finger scrolls without focus)
     private boolean busy;
     private final boolean plain; // Settings' "Hide anime and cartoons…"
 
     Section(Main m, String kind) {
         super(m);
         this.kind = kind;
-        cats = Categories.rows(kind);
+        cats = new ArrayList<>(Categories.shared()); // Continue near the top, episode releases after it, then the categories
+        cats.addAll(Categories.rows(kind));
         plain = Categories.plain(kind, Prefs.flag(Categories.PLAIN, Categories.plainByDefault));
     }
 
@@ -107,6 +108,7 @@ final class Section extends Main.Part {
         Runnable scrolled = () -> {
             window();
             m.hero.cull(near(), column);
+            pump();
         };
         if (android.os.Build.VERSION.SDK_INT >= 23) sv.setOnScrollChangeListener((v, x, y, ox, oy) -> scrolled.run());
         else { // the window's observer (API 23 has the view's own): taken off with the view, or the section stays in memory
@@ -130,14 +132,19 @@ final class Section extends Main.Part {
 
     // The next row, unless one is coming or focus is far from it: only rows near focus are read.
     private void pump() {
-        if (busy || next >= cats.size() || rows - 1 >= rowFocus + AHEAD) return;
+        if (busy || next >= cats.size() || rows - 1 >= Math.max(rowFocus, top) + AHEAD) return;
         busy = true;
         Categories.Cat cat = cats.get(next++);
         record Loaded(int raw, List<Home.Card> cards) {}
+        if (Categories.isShared(cat)) {
+            shared(cat);
+            return;
+        }
         m.load(level, "section " + cat.title(), () -> {
             String body = new String(read(TmdbGuard.clean(cat.keyed(1))), StandardCharsets.UTF_8);
             org.json.JSONArray all = new org.json.JSONObject(body).optJSONArray("results"); // counted before the animation goes: More stays
             if (plain) body = Categories.noAnimation(body);
+            if (kind.equals("cartoons")) body = Categories.noJapanese(body);
             return new Loaded(all == null ? 0 : all.length(), Person.Found.parseTmdb(body, cat.tv()).cards());
         }, got -> {
             busy = false;
@@ -147,6 +154,58 @@ final class Section extends Main.Part {
         }, () -> {
             busy = false;
             if (next >= cats.size() && rows == 0) empty();
+            pump();
+        });
+    }
+
+    // Continue browsing and What's new (the episodes of the followed series out lately), as /mine holds them, kept to
+    // what this section shows; a card without its genres is asked of TMDB once (a show's own card judges its episode).
+    private static final java.util.Map<String, Categories.Facts> FACTS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private void shared(Categories.Cat cat) {
+        List<Home.Card> all = new ArrayList<>();
+        try {
+            if (cat.path().equals(Categories.CONTINUE)) {
+                for (Home.Row r : m.mineShown.isEmpty() ? List.<Home.Row>of() : Home.parse(m.mineShown)) {
+                    if (r.title().equals("Continue browsing")) all.addAll(r.cards());
+                }
+            } else {
+                for (Cub.News n : m.cub.news()) {
+                    if (n.card().type().equals("tv")) all.add(n.card()); // a person's or a new film's news is no episode
+                }
+            }
+        } catch (org.json.JSONException e) {
+            all.clear();
+        }
+        boolean ask = Categories.needsFacts(kind, plain);
+        m.load(level, "section " + cat.title(), () -> {
+            List<Home.Card> out = new ArrayList<>();
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (Home.Card c : all) {
+                String key = c.type() + c.id();
+                if (!seen.add(key)) continue;
+                Categories.Facts f = Categories.known(c);
+                if (f == null && ask) f = FACTS.get(key);
+                if (f == null && ask) {
+                    try {
+                        f = Categories.facts(new String(read(TmdbGuard.clean(Workerless.API + c.type() + "/" + c.id() + "?language="
+                            + Workerless.LANG + "&api_key=" + Workerless.key())), StandardCharsets.UTF_8));
+                        FACTS.put(key, f);
+                    } catch (java.io.IOException | org.json.JSONException e) {
+                        android.util.Log.w("Section", "facts of " + key, e); // unknown: kept in Movies and Series, not in the others
+                    }
+                }
+                if (Categories.keeps(kind, plain, c.type(), f)) out.add(c);
+            }
+            // episode releases: two grid lines, the categories stay near the top (Lite has no "What's new" bell)
+            return cat.path().equals(Categories.RELEASES) && out.size() > 2 * m.cols ? out.subList(0, 2 * m.cols) : out;
+        }, got -> {
+            busy = false;
+            if (!got.isEmpty()) addRow(cat, got, false);
+            else if (next >= cats.size() && rows == 0) empty();
+            pump();
+        }, () -> {
+            busy = false;
             pump();
         });
     }
@@ -219,7 +278,7 @@ final class Section extends Main.Part {
             h.line.addView(card);
         }
         if (h.more) {
-            View tile = m.ux.moreTile(v -> m.menus.more(h.cat, h.cat.title(), Categories.title(kind) + ", " + h.cat.title(), v, plain));
+            View tile = m.ux.moreTile(v -> m.menus.more(h.cat, h.cat.title(), Categories.title(kind) + ", " + h.cat.title(), v, plain, kind.equals("cartoons")));
             tile.setOnFocusChangeListener(row);
             h.line.addView(tile);
         }
@@ -229,11 +288,11 @@ final class Section extends Main.Part {
     // Every row that was read kept its ~20 cards as views (a whole page ~4000 views, Home's ~650): rows far from focus
     // give theirs up and keep their height (so the scroll position and Back do not move); they come back when focus does.
     private void window() {
-        int seen = 0; // the row at the top of the screen: a burst of keys can scroll past rows that focus never reached
-        for (int i = 0; i < held.size(); i++) if (held.get(i).title.getTop() <= sv.getScrollY() + 1) seen = i;
+        top = 0; // the row at the top of the screen: a burst of keys can scroll past rows that focus never reached
+        for (int i = 0; i < held.size(); i++) if (held.get(i).title.getTop() <= sv.getScrollY() + 1) top = i;
         for (int i = 0; i < held.size(); i++) {
             Held h = held.get(i);
-            boolean near = Math.abs(i - rowFocus) <= NEAR || Math.abs(i - seen) <= NEAR;
+            boolean near = Math.abs(i - rowFocus) <= NEAR || Math.abs(i - top) <= NEAR;
             if (near && !h.built) {
                 fill(h, i);
             } else if (!near && h.built && h.line.getHeight() > 0 && h.line.findFocus() == null) {
