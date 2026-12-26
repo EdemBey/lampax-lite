@@ -29,6 +29,8 @@ class DddExtrasTest {
         assert show.get(DddExtras.IDS).contains("\"1\":{") && show.get(DddExtras.IDS).contains("\"episode\":4");
         assert DddExtras.withIds(java.util.Map.of(), new Timeline.Playing("k", "tv_1396", 1, 0, 0)).isEmpty();
         assert DddExtras.withIds(java.util.Map.of(), new Timeline.Playing("k", "", 0, 0, 0)).isEmpty();
+        assert DddExtras.withIds(java.util.Map.of(), new Timeline.Playing("k", "tv_1396", 1, 1, 0,
+            java.util.Collections.nCopies(100, new Timeline.Episode(1, 1, "a", "", "u")))).isEmpty(); // too long for a header
     }
 
     void testListOfTwoQualities() {

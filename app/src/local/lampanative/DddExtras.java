@@ -112,9 +112,11 @@ final class DddExtras {
         } catch (JSONException e) {
             throw new AssertionError(e); // strings and numbers only
         }
-        if (all.length() == 0) return headers;
+        String json = all.toString();
+        // a DDD that does not know the header sends it on with every video request: a huge playlist goes without it
+        if (all.length() == 0 || json.length() >= 4000) return headers;
         Map<String, String> h = new LinkedHashMap<>(headers);
-        h.put(IDS, all.toString());
+        h.put(IDS, json);
         return h;
     }
 
